@@ -1,0 +1,53 @@
+// Screenshots of the main workspace states with example data, for visual review.
+// Usage: node e2e/shots.mjs [appUrl]
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+import { findChrome } from './browser.mjs';
+
+const APP = process.argv[2] ?? 'http://localhost:5173';
+const OUT = path.resolve('e2e/artifacts');
+const browser = await chromium.launch({ executablePath: findChrome(), headless: true });
+const page = await browser.newPage({ viewport: { width: 1600, height: 960 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+const shot = async (n) => {
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: path.join(OUT, `ui-${n}.png`) });
+  console.log('shot', n);
+};
+const st = () => page.evaluate(() => { const s = window.__cg.getState(); return { rev: s.snapshot?.revision, scope: s.scope, sel: s.selection, build: s.builds.at(-1)?.status, view: s.patchView }; });
+await page.goto(`${APP}/?source=example&devtools=0`);
+await page.waitForFunction(() => !!window.__cg);
+await page.evaluate(() => localStorage.clear());
+await page.getByTestId('try-sample').click();
+await page.waitForFunction(() => window.__cg.getState().snapshot?.revision === 'r1');
+await page.getByTestId('run').click();
+await page.waitForFunction(() => window.__cg.getState().snapshot?.revision === 'r4');
+await shot('1-application');
+await page.locator('.react-flow__node[data-id="feature:Identity"] [data-testid="conflict-indicator"]').click();
+await shot('2-popover-feature');
+await page.locator('.react-flow__node[data-id="feature:Identity"]').dblclick();
+await shot('3-feature');
+await page.locator('.react-flow__node[data-id="module:src/auth/auth.ts"]').dblclick();
+await shot('4-module');
+await page.locator('.react-flow__node[data-id="fn:src/auth/auth.ts#requireUser"]').dblclick();
+await page.locator('.react-flow__node[data-id="stmt:src/auth/auth.ts#requireUser/0"]').click();
+await shot('5-statement');
+await page.locator('.react-flow__node[data-id="stmt:src/auth/auth.ts#requireUser/0"] [data-testid="conflict-indicator"]').click();
+await page.getByTestId('pop-fix').click();
+await page.waitForFunction(() => window.__cg.getState().builds.at(-1)?.status === 'choosing', null, { timeout: 15000 });
+await shot('6-build-options');
+await page.getByTestId('preview-option').nth(1).click();
+await page.waitForFunction(() => window.__cg.getState().builds.at(-1)?.status === 'review', null, { timeout: 20000 });
+await shot('7-candidate');
+await page.getByTestId('inspect-changes').click();
+await shot('8-review');
+await page.getByTestId('review-accept').click();
+await page.waitForFunction(() => window.__cg.getState().snapshot?.revision === 'r5', null, { timeout: 15000 });
+await shot('9-integrated');
+await page.getByTestId('toggle-sidebar').click();
+await page.getByTestId('tab-tests').click();
+await shot('10-sidebar-tests');
+console.log(JSON.stringify(await st()), 'errors:', errors.slice(0, 5));
+await browser.close();

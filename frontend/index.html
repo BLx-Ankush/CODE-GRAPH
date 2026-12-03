@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>CodeGraph</title>
+    <script>
+      // ?devtools=0 hides OpenUI's development-only Inspect widget (it never ships in builds).
+      if (new URLSearchParams(location.search).get('devtools') === '0') globalThis[Symbol.for('openui.devtools.autoMount')] = true;
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
