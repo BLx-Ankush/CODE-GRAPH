@@ -20,6 +20,7 @@ type Describe = (args: unknown[]) => string;
 const ROUTES: Record<string, Describe> = {
   health: () => 'GET /health',
   listProjects: () => 'GET /api/v1/projects',
+  removeProject: (a) => `DELETE /api/v1/projects/${a[0]}`,
   importProject: (a) => `POST /api/v1/projects/import  (${(a[0] as { files: unknown[] }).files.length} files)`,
   snapshot: (a) => `GET /api/v1/projects/${a[0]}/snapshot`,
   status: (a) => `GET /api/v1/projects/${a[0]}/status`,
@@ -70,6 +71,8 @@ function summarize(method: string, res: unknown): string {
     }
     case 'history':
       return `brain/history.md for ${(res as HistoryResponse).revision}`;
+    case 'removeProject':
+      return 'removed';
     default:
       return 'ok';
   }

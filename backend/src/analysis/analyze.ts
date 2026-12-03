@@ -4,7 +4,7 @@ import type {
   BuildStatus, Coverage, DataFlow, Diagnostic, Evidence, FlowEdge, FlowKind, GraphEdge, GraphNode, SourceFile, Span,
 } from '../types.js';
 import { shortHash } from '../util.js';
-import { isSourcePath, isTestPath } from '../project/paths.js';
+import { isScriptPath, isSourcePath, isTestPath, isToolingConfig } from '../project/paths.js';
 
 export const ROOT = '/project';
 export const TS_VERSION = ts.version;
@@ -50,23 +50,70 @@ const toRel = (f: string) => {
   return n.startsWith(ROOT + '/') ? n.slice(ROOT.length + 1) : null;
 };
 
-export function createHost(files: Map<string, string>): ts.CompilerHost {
+/**
+ * Installed npm packages (project/deps.ts), mounted read-only at <dir>/node_modules
+ * inside the virtual project so module resolution finds them where the real project would.
+ */
+export interface PackageMount {
+  dir: string;
+  modulesDir: string;
+}
+
+/** Parsed declaration files of installed packages, reused across analyses (install folders never change). */
+const depCache = new Map<string, ts.SourceFile>();
+const DEP_CACHE_MAX = 20000;
+const inPackages = (rel: string) => rel === 'node_modules' || rel.startsWith('node_modules/') || rel.includes('/node_modules/');
+
+export function createHost(files: Map<string, string>, mounts: PackageMount[] = []): ts.CompilerHost {
   const dirs = new Set<string>(['']);
-  for (const p of files.keys()) {
+  const addDirs = (p: string) => {
     let d = path.posix.dirname(p);
     while (d !== '.' && d !== '') {
       dirs.add(d);
       d = path.posix.dirname(d);
     }
+  };
+  for (const p of files.keys()) addDirs(p);
+  const mnt = mounts.map((m) => ({ virt: m.dir ? `${m.dir}/node_modules` : 'node_modules', real: m.modulesDir.replace(/\\/g, '/').replace(/\/$/, '') }));
+  for (const m of mnt) {
+    dirs.add(m.virt);
+    addDirs(m.virt);
   }
+  /** Real path of a project-relative path inside a mounted node_modules, or null. */
+  const realOf = (rel: string): string | null => {
+    for (const m of mnt) {
+      if (rel === m.virt) return m.real;
+      if (rel.startsWith(m.virt + '/')) return m.real + rel.slice(m.virt.length);
+    }
+    return null;
+  };
   const isLib = (f: string) => f.replace(/\\/g, '/').startsWith(libDir);
   const readFile = (f: string) => {
     const r = toRel(f);
-    if (r !== null) return files.get(r);
+    if (r !== null) {
+      const real = realOf(r);
+      return real ? ts.sys.readFile(real) : files.get(r);
+    }
     return isLib(f) ? ts.sys.readFile(f) : undefined;
   };
   return {
     getSourceFile(fileName, lang) {
+      const r = toRel(fileName);
+      const real = r !== null ? realOf(r) : null;
+      if (real) {
+        const key = `${real}|${fileName}|${typeof lang === 'object' ? `${lang.languageVersion}|${lang.impliedNodeFormat ?? ''}` : lang}`;
+        let sf = depCache.get(key);
+        if (!sf) {
+          const text = ts.sys.readFile(real);
+          if (text === undefined) return undefined;
+          sf = ts.createSourceFile(fileName, text, lang, false);
+          if (/\.d\.[cm]?ts$/.test(fileName)) {
+            if (depCache.size >= DEP_CACHE_MAX) depCache.clear();
+            depCache.set(key, sf);
+          }
+        }
+        return sf;
+      }
       if (isLib(fileName)) {
         const key = `${fileName}|${typeof lang === 'object' ? lang.languageVersion : lang}`;
         let sf = libCache.get(key);
@@ -89,7 +136,10 @@ export function createHost(files: Map<string, string>): ts.CompilerHost {
     getNewLine: () => '\n',
     fileExists: (f) => {
       const r = toRel(f);
-      if (r !== null) return files.has(r);
+      if (r !== null) {
+        const real = realOf(r);
+        return real ? ts.sys.fileExists(real) : files.has(r);
+      }
       return isLib(f) && ts.sys.fileExists(f);
     },
     readFile,
@@ -97,13 +147,19 @@ export function createHost(files: Map<string, string>): ts.CompilerHost {
       const n = d.replace(/\\/g, '/').replace(/\/$/, '');
       if (n === ROOT) return true;
       const r = toRel(n + '/');
-      if (r !== null) return dirs.has(r.replace(/\/$/, ''));
+      if (r !== null) {
+        const rel = r.replace(/\/$/, '');
+        const real = realOf(rel);
+        return real ? ts.sys.directoryExists(real) : dirs.has(rel);
+      }
       return n.startsWith(libDir) || libDir.startsWith(n);
     },
     getDirectories: (d) => {
       const n = d.replace(/\\/g, '/').replace(/\/$/, '');
       const base = n === ROOT ? '' : toRel(n + '/')?.replace(/\/$/, '');
       if (base === undefined || base === null) return [];
+      const real = base ? realOf(base) : null;
+      if (real) return ts.sys.directoryExists(real) ? ts.sys.getDirectories(real) : [];
       const out = new Set<string>();
       for (const dir of dirs) {
         if (!dir) continue;
@@ -149,6 +205,12 @@ function loadOptions(files: Map<string, string>, host: ts.CompilerHost) {
   for (const k of ['composite', 'incremental', 'tsBuildInfoFile', 'declaration', 'declarationMap', 'emitDeclarationOnly', 'outFile', 'outDir', 'rootDir', 'sourceMap'] as const) delete options[k];
   options.noEmit = true;
   options.skipLibCheck = true;
+  // JavaScript sources join the graph; they are type-checked only if the project already asks for it.
+  options.allowJs = true;
+  if (options.checkJs === undefined) options.checkJs = false;
+  options.maxNodeModuleJsDepth = 0;
+  // A nested app (for example frontend/ with its own bundler config) still parses JSX under the root options.
+  if (options.jsx === undefined) options.jsx = ts.JsxEmit.ReactJSX;
   if (!options.ignoreDeprecations) options.ignoreDeprecations = '6.0';
   return { options, notes, reasons, configDiags };
 }
@@ -172,12 +234,12 @@ interface RawDiag {
   coverageLimit: boolean;
 }
 
-export function analyzeProject(input: { displayName: string; files: SourceFile[]; checkFiles?: SourceFile[] }): AnalysisResult {
+export function analyzeProject(input: { displayName: string; files: SourceFile[]; checkFiles?: SourceFile[]; packages?: PackageMount[] }): AnalysisResult {
   const fileMap = new Map<string, string>();
   for (const f of input.files) fileMap.set(f.path, f.content);
   const checkPaths = new Set((input.checkFiles ?? []).map((f) => f.path));
   for (const f of input.checkFiles ?? []) fileMap.set(f.path, f.content);
-  const host = createHost(fileMap);
+  const host = createHost(fileMap, input.packages ?? []);
   const { options, notes, reasons, configDiags } = loadOptions(fileMap, host);
   let manifest: Manifest = {};
   const manifestText = fileMap.get('codegraph.json');
@@ -189,9 +251,13 @@ export function analyzeProject(input: { displayName: string; files: SourceFile[]
     }
   }
   const sourcePaths = [...fileMap.keys()].filter(isSourcePath).sort();
-  const displayed = new Set(sourcePaths.filter((p) => !checkPaths.has(p) && !isTestPath(p) && !p.endsWith('.d.ts')));
+  const tooling = sourcePaths.filter((p) => !checkPaths.has(p) && !isTestPath(p) && isToolingConfig(p));
+  const displayed = new Set(sourcePaths.filter((p) => !checkPaths.has(p) && !isTestPath(p) && !p.endsWith('.d.ts') && !isToolingConfig(p)));
   const hiddenTests = sourcePaths.filter((p) => !checkPaths.has(p) && isTestPath(p));
   if (hiddenTests.length) notes.push(`${hiddenTests.length} project test file(s) are excluded from the map and were not executed.`);
+  if (tooling.length) notes.push(`${tooling.length} build and tool config file(s) are analyzed but not shown as modules: ${tooling.slice(0, 5).join(', ')}${tooling.length > 5 ? ', …' : ''}.`);
+  const scripts = [...displayed].filter(isScriptPath).length;
+  if (scripts) notes.push(`${scripts} JavaScript file(s) are mapped as modules with their functions, imports and calls${options.checkJs ? ' and type-checked (checkJs)' : ', without type checking'}.`);
 
   const program = ts.createProgram({ rootNames: sourcePaths.map((p) => `${ROOT}/${p}`), options, host });
   const checker = program.getTypeChecker();
@@ -245,12 +311,21 @@ export function analyzeProject(input: { displayName: string; files: SourceFile[]
   const moduleLabel = (p: string) => {
     const m = manifest.modules?.[p]?.label;
     if (m) return m;
-    const base = path.posix.basename(p).replace(/\.(d\.)?[cm]?tsx?$/, '');
+    const base = path.posix.basename(p).replace(/\.(d\.)?[cm]?[jt]sx?$/, '');
     return base === 'index' ? path.posix.basename(path.posix.dirname(p)) || base : base;
   };
 
   const isFnInit = (e: ts.Expression | undefined): e is ts.ArrowFunction | ts.FunctionExpression =>
     !!e && (ts.isArrowFunction(e) || ts.isFunctionExpression(e));
+  /** `memo(() => …)`, `forwardRef(function X() {…})`, `observer(…)`, `lazy(…)`: the wrapped function is the component. */
+  const unwrapFn = (e: ts.Expression | undefined): ts.ArrowFunction | ts.FunctionExpression | undefined => {
+    if (isFnInit(e)) return e;
+    if (e && ts.isCallExpression(e) && /(^|\.)(memo|forwardRef|observer|lazy)$/.test(e.expression.getText()) && isFnInit(e.arguments[0])) return e.arguments[0];
+    return undefined;
+  };
+  const ROUTE_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'del', 'all', 'options', 'head', 'use']);
+  /** App-wide handlers registered without a path. */
+  const HOOK_METHODS = new Set(['onError', 'notFound', 'setErrorHandler', 'setNotFoundHandler']);
 
   function walkStatements(sf: ts.SourceFile, rel: string, fnName: string, stmts: readonly ts.Statement[], parentId: string, keyPrefix: string): string | null {
     let prev: string | null = null;
@@ -349,8 +424,11 @@ export function analyzeProject(input: { displayName: string; files: SourceFile[]
       } else if (ts.isVariableStatement(st)) {
         const exported = hasExport(st);
         for (const d of st.declarationList.declarations) {
-          if (ts.isIdentifier(d.name) && isFnInit(d.initializer)) addFunction(sf, rel, moduleId, d.name.text, d, d.initializer, exported);
+          const fn = unwrapFn(d.initializer);
+          if (ts.isIdentifier(d.name) && fn) addFunction(sf, rel, moduleId, d.name.text, d, fn, exported);
         }
+      } else if (ts.isExportAssignment(st) && unwrapFn(st.expression)) {
+        addFunction(sf, rel, moduleId, 'default', st, unwrapFn(st.expression)!, true);
       } else if (ts.isClassDeclaration(st) && st.name) {
         const cls = st.name.text;
         const exported = hasExport(st);
@@ -361,6 +439,33 @@ export function analyzeProject(input: { displayName: string; files: SourceFile[]
         }
       }
     }
+    // HTTP route registrations (Hono, Express, Fastify, Koa routers): `router.get('/cases/:id', async (c) => …)`.
+    // An API's behavior lives in these inline handlers, so each becomes a function named after its route.
+    const routePathOf = (e: ts.Expression): string | null => {
+      if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return e.text;
+      return null;
+    };
+    const visitRoutes = (n: ts.Node) => {
+      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && HOOK_METHODS.has(n.expression.name.text)) {
+        const fn = n.arguments.find((a): a is ts.ArrowFunction | ts.FunctionExpression => isFnInit(a) && !fnOwner.has(a));
+        if (fn) addFunction(sf, rel, moduleId, n.expression.name.text, n, fn, false);
+      } else if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && ROUTE_METHODS.has(n.expression.name.text)) {
+        const method = n.expression.name.text;
+        const target = n.expression.expression;
+        // `router.route('/x').get(handler)` (Express) puts the path on the receiver.
+        const chained = ts.isCallExpression(target) && ts.isPropertyAccessExpression(target.expression) && target.expression.name.text === 'route' && target.arguments[0] ? routePathOf(target.arguments[0]) : null;
+        const own = n.arguments[0] ? routePathOf(n.arguments[0]) : null;
+        const routePath = own ?? chained;
+        const fns = n.arguments.filter((a): a is ts.ArrowFunction | ts.FunctionExpression => isFnInit(a) && !fnOwner.has(a));
+        const isRoute = fns.length > 0 && (routePath !== null ? routePath === '' || /^[/*]/.test(routePath) : method === 'use');
+        if (isRoute) {
+          const label = `${method === 'del' ? 'DELETE' : method.toUpperCase()} ${routePath || '*'}`;
+          fns.forEach((fn, i) => addFunction(sf, rel, moduleId, fns.length > 1 && i < fns.length - 1 ? `${label} · step ${i + 1}` : label, fns.length > 1 ? fn : n, fn, false));
+        }
+      }
+      ts.forEachChild(n, visitRoutes);
+    };
+    visitRoutes(sf);
   }
 
   const moduleIds = new Set(nodes.filter((n) => n.kind === 'module').map((n) => n.id));
@@ -446,7 +551,8 @@ export function analyzeProject(input: { displayName: string; files: SourceFile[]
             bindings: params.map((pd, i) => ({ parameter: pd.name.getText(sf), argument: args[i] ? clip(args[i].getText(sf), 60) : '(default)' })),
             resultBinding,
           });
-        } else if (r.unresolved) {
+        } else if (r.unresolved && (!isScriptPath(rel) || options.checkJs)) {
+          // Unchecked JavaScript has no declared globals (window, document, require …) to resolve against.
           refFindings.push({ path: rel, pos: node.expression.getStart(sf), name: r.unresolved });
         }
       }
@@ -469,6 +575,7 @@ export function analyzeProject(input: { displayName: string; files: SourceFile[]
     if (sf) tsDiags.push(...program.getSyntacticDiagnostics(sf), ...program.getSemanticDiagnostics(sf));
   }
   let hiddenDiagCount = 0;
+  let packageDiagCount = 0;
   for (const d of tsDiags) {
     if (d.category === ts.DiagnosticCategory.Message || d.category === ts.DiagnosticCategory.Suggestion) continue;
     const message = ts.flattenDiagnosticMessageText(d.messageText, '\n');
@@ -480,6 +587,10 @@ export function analyzeProject(input: { displayName: string; files: SourceFile[]
     }
     const rel = toRel(d.file.fileName);
     if (!rel) continue;
+    if (inPackages(rel)) {
+      packageDiagCount++;
+      continue;
+    }
     if (checkPaths.has(rel)) {
       (checkFileErrors[rel] ??= []).push(`${rel}:${d.file.getLineAndCharacterOfPosition(d.start).line + 1} TS${d.code}: ${message}`);
       continue;
@@ -518,6 +629,7 @@ export function analyzeProject(input: { displayName: string; files: SourceFile[]
     addRaw({ key, category, severity: sev, rule, message, path: rel, pos: d.start, span, evidence, coverageLimit });
   }
   if (hiddenDiagCount) notes.push(`${hiddenDiagCount} compiler message(s) in excluded test files were not reported.`);
+  if (packageDiagCount) notes.push(`${packageDiagCount} compiler message(s) inside installed npm packages were not reported.`);
   for (const f of refFindings) {
     const sf = program.getSourceFile(`${ROOT}/${f.path}`)!;
     const s = sf.getLineAndCharacterOfPosition(f.pos);

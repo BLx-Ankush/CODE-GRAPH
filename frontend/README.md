@@ -16,18 +16,33 @@ cd frontend && npm ci && npm run dev          # http://localhost:5173
 
 Add `&devtools=0` to hide OpenUI's development-only Inspect widget, which never ships in `npm run build`.
 
+## Entry screen
+
+**Open a TypeScript project** imports a folder and **Try Shop** opens the bundled sample. **Projects on this service** lists what the backend holds, with each project's active revision and, for imports, when it was imported, so two imports of the same folder can be told apart. The trash button on an imported project opens a confirmation under its row (**Esc** or **Cancel** closes it). **Remove** calls `DELETE /api/v1/projects/:id`, which deletes CodeGraph's copy, revisions and proposals, and the browser's saved positions for that project are cleared as well. The folder it was imported from is not changed. If the service refuses (for example a file in its data folder is in use), the project stays and the reason is shown in the confirmation. The sample has no remove button; use **Reset exercise** in the **Project** menu instead.
+
 ## The workspace
 
 | Region | Component | What it does |
 |---|---|---|
-| Header | `ProjectHeader` | ☰ file structure, project, revision, build and data-source status, **Run analysis** (refresh), AI panel toggle, **Project** actions (history, reset, PNG export, close). |
-| File structure | `FileStructureSidebar` | Collapsed by default. Shows the tree from `snapshot.files` with search, `?` problem markers and A/M markers for a candidate's files. Opening a file selects its module. |
-| Canvas | `ArchitectureCanvas`, `ArchitectureNode`, `ArchitectureBreadcrumbs` | Levels go application → feature → module → function → statement. The wheel only magnifies. Double-click, the expand control or **Enter** drills in, and **Esc** or the breadcrumbs go back up. |
-| Conflicts | `ConflictIndicator`, `ConflictDetailsPopover` | A filled `?` marks a finding here, a ring marks one inside a child, and a dashed amber `?` marks a component that is potentially affected through calls or imports. Clicking it shows intended, observed, why, where, affected and evidence, plus actions. |
+| Header | `ProjectHeader` | ☰ file structure, project name, one status control, **Run analysis** (refresh), **Project** actions (history, reset, PNG export, close) and the AI panel toggle. The status control always shows the revision, **Build failed** or partial, and **Coverage partial**. Its details popover lists publish time, checks, finding counts, coverage reasons, data source and model access. |
+| File structure | `FileStructureSidebar` | Collapsed by default. Shows the tree from `snapshot.files` with search, `?` problem markers and A/M markers for a candidate's files. Opening a file selects its module. **Open folder** and **Analyze folder** send TypeScript and JavaScript sources plus `package.json`/`tsconfig` files; minified, `public/` and vendored scripts stay behind. |
+| Canvas | `ArchitectureCanvas`, `ArchitectureNode`, `ArchitectureBreadcrumbs` | Levels go application → feature (→ folder) → module → function → statement. Drag a node to move it, drag the pane to pan, and use the wheel to zoom. Double-click, the chevron or **Enter** drills in, and **Esc** or the breadcrumbs go back up. See [Graph layout and positions](#graph-layout-and-positions). |
+| Conflicts | `ConflictIndicator`, `ConflictDetailsPopover`, `DiagnosticsLegend` | A filled `?` marks a finding here, a ring marks one inside a child, and a dashed amber `?` marks a component that is potentially affected through calls or imports. With several findings the marker widens to show the count. Clicking it shows intended, observed, why, where, affected and evidence, plus actions. The red icon at the bottom left of the canvas opens the legend: the six categories with their real counts at the current level, each usable as a focus filter, and the project totals. |
 | Source | `SourceCodeViewer` | Read-only source, with a statement inspector for a selected statement: snippet, path and line, dependencies, diagnostics, intended and observed. |
-| Terminal | `TerminalPanel` | **Terminal** logs every request the client sent and its result. **Output** shows compiler, coverage and candidate validation output. **Problems** and **Tests** link back to the graph. |
-| AI workspace | `AIChatPanel`, `LearningModeControls` | Explorer and Builder, scoped to the selection (the context chip can be removed). Interaction modes are Auto, Guided · Learning and Technical. |
+| Terminal | `TerminalPanel` | **Terminal** logs every request the client sent and its result. **Output** shows compiler, coverage and candidate validation output, the first 200 compiler lines with **Show all**. **Problems** groups findings by file and coverage notes by rule, in collapsible groups with their counts (large sets start collapsed, 50 rows per page). **Problems** and **Tests** link back to the graph. |
+| AI workspace | `AIChatPanel`, `LearningModeControls` | Explorer and Builder, scoped to the selection (the context chip in the composer can be removed). Interaction mode (Auto, Guided · Learning, Technical) is one selector in the header, next to **New conversation**. Replies are text; inline code that names a module, function or file links to it. Cards appear only for real objects: a build and a clarifying plan. **Enter** sends, **Shift+Enter** adds a line, and **Stop** cancels a running request. |
 | Build | `BuildActivityPanel`, `BuildReviewPanel` | Starting a build docks the same chat below a timeline of observed events. Options show as **Proposed** and the validated candidate as **Candidate**. Review offers **Accept and integrate**, **Reject** or **Retry**. |
+
+## Graph layout and positions
+
+- **Layout.** Each level is laid out once with Dagre per connected group of components; groups and loose components are packed into rows toward the canvas shape, so large levels do not become long strips.
+- **Progressive disclosure.** A level with up to 28 modules (feature), 32 functions (module) or 48 statements (function) shows everything. A larger feature is split into its real sub-folders when that works. Otherwise the level shows the most relevant first (conflicts, then connectivity): 24 modules or functions, or 40 statements, and **Show N more** reveals the next batch of the same size. The selection and the ends of a traced path are always shown.
+- **Dragging.** Every component can be dragged, and its edges follow while it moves. After drilling in, the parent frame is dragged by its header and moves its members with it. The pane pans; nodes move only when dragged.
+- **Stable positions.** A component keeps the position it got when it first appeared, or the one it was dragged to. Selection, popovers, Explorer and Builder, chat answers, builds and new revisions never re-run the layout. New components (a proposed module, a revealed batch) are placed next to the neighbors they connect to, without overlapping.
+- **Persistence.** Positions are stored in `localStorage` under `codegraph.layout.v1:<projectId>`, one entry per view (`app`, `f:<featureId>[:<folder>]`, `m:<moduleId>`, `fn:<functionId>`), keyed by backend node ids. They are per browser and survive reloads.
+- **Toolbar.** **Auto-arrange graph** recomputes every position at the current level, **Reset manual layout** returns moved components to their automatic positions, and **Fit**, **Zoom in** and **Zoom out** move the camera. Nothing else re-arranges the graph.
+- **Relationships.** **Architecture** shows hierarchy and dependencies inside the level. **Dependencies** adds callers and callees from outside it, and brings them into view if they would be off screen. **Impact** keeps only the edges on traced conflict paths (from **Trace conflict**; **Clear trace** ends it).
+- **Camera.** It moves for navigation (including a reanalysis that returns focus to a module), Fit, Zoom, Auto-arrange and the Dependencies switch. It does not move for selection, popovers, chat, build progress or a reanalysis that keeps the current view.
 
 Every `?`, check result and Apply decision comes from the backend contract: diagnostics, `impactPaths`, `checks`, `canApply`, `blockedReasons` and the base revision. "Intended" lines cite their source (codegraph.json responsibility, signature, behavior check or project requirement). When no source exists, the panel says so.
 
@@ -46,9 +61,10 @@ npm test                                      # graph, conflict, layout and prom
 node e2e/run.mjs --mode example               # acceptance demo with example data (needs npm run dev)
 node e2e/run.mjs --mode offline               # backend stopped
 node e2e/run.mjs --mode live --scratch <dir>  # backend with AI_MODE=recorded and a temporary DATA_DIR
-node e2e/shots.mjs                            # screenshots of the main states
+node e2e/run.mjs --mode real [--project ID]   # an analyzed repository on the running backend, read-only
+node e2e/shots.mjs [--real ID]                # screenshots of the main states (example data, plus a real repository)
 ```
 
-The e2e runner drives an installed Chrome or Edge through `playwright-core` (set `CHROME_PATH` to choose). Live mode edits the Shop working copy and the scratch folder, so run it against a temporary `DATA_DIR`.
+The e2e runner drives an installed Chrome or Edge through `playwright-core` (set `CHROME_PATH` to choose). Live mode edits the Shop working copy and the scratch folder, so run it against a temporary `DATA_DIR`. Real mode only reads: it opens the project, navigates, drags (positions live in the browser) and reads Problems and Output. It defaults to `p-9b18811b69` (CBIT_hackthone).
 
 Backend contract gaps are listed in `CONTRACT_NOTES.md`.

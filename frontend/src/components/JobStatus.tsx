@@ -6,7 +6,7 @@ import { cls, useReducedMotion } from '@/lib/motion';
 
 const kb = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(2)} MB`);
 
-const COLORS = { running: '#60A5FA', succeeded: '#22C55E', failed: '#EF4444' } as const;
+const COLORS = { running: '#83A6D3', succeeded: '#4ADE80', failed: '#E15C65' } as const;
 
 export function JobIndicator({ job, compact }: { job: JobState; compact?: boolean }) {
   const reduced = useReducedMotion();

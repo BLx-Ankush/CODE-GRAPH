@@ -1,37 +1,72 @@
-// One architectural component on the canvas. Click selects, double-click or
-// the expand control drills into its internal structure (semantic zoom).
+// One architectural component: name, type icon, one line of metadata, an
+// expand affordance and its "?" marker. Details live in popovers and panels.
+// Click selects, drag moves, double-click or the chevron drills in.
 import { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { AppWindow, Boxes, Braces, ChevronRight, FileCode2, FunctionSquare, Layers } from 'lucide-react';
+import { AppWindow, Braces, ChevronRight, FileCode2, Folder, FunctionSquare, Layers, Plus } from 'lucide-react';
 import type { CgNode } from '@/graph/layout';
+import { scopeKey } from '@/graph/layout';
 import { cls } from '@/lib/motion';
 import { useStore } from '@/state/store';
 import { ConflictIndicator } from './ui';
 
-const ICON = { app: AppWindow, feature: Layers, module: FileCode2, function: FunctionSquare, statement: Braces, frame: Boxes };
-const CHANGE = { added: 'Proposed new', modified: 'Modified', removed: 'Proposed removal', existing: 'Context' } as const;
+const ICON = { app: AppWindow, feature: Layers, folder: Folder, module: FileCode2, function: FunctionSquare, statement: Braces, more: Plus, frame: Layers };
+const CHANGE = { added: 'New', modified: 'Modified', removed: 'Removal', existing: 'Context' } as const;
 const VALIDATION = { passed: 'Checks passed', failed: 'Test failed', skipped: 'Checks skipped', unchecked: 'Unchecked' } as const;
+
+const SIDES = [
+  ['t', Position.Top],
+  ['r', Position.Right],
+  ['b', Position.Bottom],
+  ['l', Position.Left],
+] as const;
 
 function Handles() {
   return (
     <>
-      <Handle id="t-t" type="target" position={Position.Top} isConnectable={false} />
-      <Handle id="l-t" type="target" position={Position.Left} isConnectable={false} />
-      <Handle id="b-t" type="target" position={Position.Bottom} isConnectable={false} />
-      <Handle id="b-s" type="source" position={Position.Bottom} isConnectable={false} />
-      <Handle id="r-s" type="source" position={Position.Right} isConnectable={false} />
+      {SIDES.map(([s, p]) => (
+        <Handle key={`s-${s}`} id={`s-${s}`} type="source" position={p} isConnectable={false} />
+      ))}
+      {SIDES.map(([s, p]) => (
+        <Handle key={`t-${s}`} id={`t-${s}`} type="target" position={p} isConnectable={false} />
+      ))}
     </>
   );
 }
 
+export function drill(refId: string, data: CgNode['data']) {
+  const s = useStore.getState();
+  if (data.role === 'more') return s.revealMore(scopeKey(s.scope));
+  if (data.drill?.kind === 'folder') return s.drillFolder(data.drill.featureId, data.drill.folder);
+  if (data.drill?.kind === 'node' && s.idx?.byId.has(refId)) return s.drillInto(refId);
+}
+
 export const ArchitectureNode = memo(function ArchitectureNode({ data }: NodeProps<CgNode>) {
   const openConflict = useStore((s) => s.openConflict);
-  const drillInto = useStore((s) => s.drillInto);
-  const known = useStore((s) => !!s.idx?.byId.has(data.refId));
   const Icon = ICON[data.role];
   const c = data.conflict;
-  const expandable = known && data.role !== 'statement' && (data.childCount ?? 0) > 0;
-  const tone = c?.kind ? (c.kind === 'affected' ? 'affected' : c.severity === 'error' ? 'error' : 'warning') : data.validation === 'failed' ? 'error' : null;
+  if (data.role === 'more') {
+    return (
+      <div className="cg-node cg-node--more" data-node={data.refId}>
+        <Handles />
+        <button
+          type="button"
+          className="cg-more nodrag"
+          onClick={(e) => {
+            // The node's own click handler reveals too; one click must reveal one batch.
+            e.stopPropagation();
+            drill(data.refId, data);
+          }}
+          data-testid="show-more"
+        >
+          <Plus size={13} /> {data.label}
+        </button>
+        <span className="cg-node__meta">{data.meta}</span>
+      </div>
+    );
+  }
+  const drillable = !!data.drill && (data.childCount ?? 1) > 0;
+  const tone = c?.kind ? (c.kind === 'affected' ? 'affected' : c.severity === 'error' ? 'error' : 'warning') : null;
   return (
     <div
       className={cls(
@@ -39,28 +74,45 @@ export const ArchitectureNode = memo(function ArchitectureNode({ data }: NodePro
         `cg-node--${data.role}`,
         tone && `has-${tone}`,
         c?.kind && `is-${c.kind}`,
-        data.neighbor && 'is-neighbor',
+        data.external && 'is-external',
         data.selected && 'is-selected',
         data.highlighted && 'is-hi',
         data.related && 'is-related',
         data.dimmed && 'is-dim',
+        data.focused && 'is-focused',
         data.processing && 'is-processing',
         data.change && `is-${data.change}`,
       )}
       data-node={data.refId}
+      title={data.description ? `${data.label}\n${data.description}` : data.label}
     >
       <Handles />
       {c && <ConflictIndicator conflict={c} onOpen={() => openConflict(data.refId)} />}
-      <div className="cg-node__head">
-        <Icon className="cg-node__icon" size={13} aria-hidden="true" />
-        <span className="cg-node__type">{data.neighbor ? `${data.typeLabel} · ${data.neighbor}` : data.typeLabel}</span>
-        {data.change && data.change !== 'existing' && <span className={`cg-change cg-change--${data.change}`}>{CHANGE[data.change]}</span>}
-        {data.processing && <span className="cg-change cg-change--processing">Processing</span>}
+      <div className="cg-node__row">
+        <Icon className="cg-node__icon" size={14} aria-hidden="true" />
+        <span className="cg-node__name">{data.label}</span>
+        {drillable && (
+          <button
+            type="button"
+            className="cg-node__drill nodrag"
+            aria-label={`Open ${data.label}${data.childCount ? `: ${data.childCount} ${data.childNoun}${data.childCount === 1 ? '' : 's'}` : ''}`}
+            title={`Open ${data.typeLabel.toLowerCase()} (double-click)`}
+            data-testid="expand-node"
+            onClick={(e) => {
+              e.stopPropagation();
+              drill(data.refId, data);
+            }}
+          >
+            <ChevronRight size={14} />
+          </button>
+        )}
       </div>
-      <div className="cg-node__name" title={data.label}>
-        {data.label}
+      <div className="cg-node__sub">
+        {data.external && <span className="cg-node__ext">{data.external === 'caller' ? 'Caller' : 'Uses'}{data.externalOf ? ` · ${data.externalOf}` : ''}</span>}
+        {data.change && data.change !== 'existing' && <span className={`cg-chg cg-chg--${data.change}`}>{CHANGE[data.change]}</span>}
+        <span className={cls('cg-node__meta', data.role === 'statement' && 'is-mono')}>{data.meta}</span>
+        {data.validation && data.role !== 'statement' && !data.change && <span className={cls('cg-val', `is-${data.validation}`)} title={VALIDATION[data.validation]} aria-label={VALIDATION[data.validation]} />}
       </div>
-      {data.description && data.role !== 'statement' && <div className="cg-node__desc">{data.description}</div>}
       {data.changeNotes.length > 0 && (
         <ul className="cg-node__notes">
           {data.changeNotes.map((n) => (
@@ -68,44 +120,22 @@ export const ArchitectureNode = memo(function ArchitectureNode({ data }: NodePro
           ))}
         </ul>
       )}
-      <div className="cg-node__foot">
-        {data.meta && <span className="cg-node__meta">{data.meta}</span>}
-        {data.validation && data.role !== 'statement' && !data.change && (
-          <span className={cls('cg-node__val', `is-${data.validation}`)}>{VALIDATION[data.validation]}</span>
-        )}
-        {expandable && (
-          <button
-            type="button"
-            className="cg-node__expand nodrag"
-            aria-label={`Open ${data.label}: ${data.childCount} ${data.childNoun}${data.childCount === 1 ? '' : 's'}`}
-            title={`Open ${data.label} (double-click)`}
-            data-testid="expand-node"
-            onClick={(e) => {
-              e.stopPropagation();
-              drillInto(data.refId);
-            }}
-          >
-            {data.childCount} {data.childNoun}
-            {data.childCount === 1 ? '' : 's'} <ChevronRight size={12} aria-hidden="true" />
-          </button>
-        )}
-      </div>
     </div>
   );
 });
 
-/** The parent component kept in view after drilling in (feature, module or function frame). */
+/** The parent component kept in view after drilling in. Drag it by its header; its body lets the canvas pan. */
 export const FrameNode = memo(function FrameNode({ data }: NodeProps<CgNode>) {
   const openConflict = useStore((s) => s.openConflict);
   const c = data.conflict;
+  const Icon = ICON[data.frameKind === 'folder' ? 'folder' : data.frameKind === 'module' ? 'module' : data.frameKind === 'function' ? 'function' : 'feature'];
   return (
     <div className={cls('cg-frame', `cg-frame--${data.frameKind}`, c?.kind && `has-${c.kind === 'affected' ? 'affected' : c.severity === 'error' ? 'error' : 'warning'}`, data.change && `is-${data.change}`)} data-node={data.refId}>
-      <Handles />
-      <div className="cg-frame__head">
-        <span className="cg-frame__type">{data.typeLabel}</span>
+      <div className="cg-frame__head" title="Drag to move this group">
+        <Icon size={13} className="cg-frame__icon" aria-hidden="true" />
         <span className="cg-frame__name">{data.label}</span>
         {c && <ConflictIndicator conflict={c} size="sm" onOpen={() => openConflict(data.refId)} testId="frame-conflict" />}
-        {data.description && <span className="cg-frame__desc">{data.description}</span>}
+        {data.meta && <span className="cg-frame__meta">{data.meta}</span>}
       </div>
     </div>
   );

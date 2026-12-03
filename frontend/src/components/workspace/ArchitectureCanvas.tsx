@@ -1,32 +1,35 @@
-// The architectural flow canvas: the product's main interface. React Flow owns
-// pan, zoom and edge highlighting; Dagre (graph/layout.ts) positions one level.
-// Wheel zoom only magnifies. Drilling into a component (double-click, the
-// expand control or Enter) changes the level and the breadcrumb.
-import { useCallback, useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
-import { BaseEdge, Background, BackgroundVariant, EdgeLabelRenderer, ReactFlow, ReactFlowProvider, useReactFlow, type EdgeProps, type Viewport } from '@xyflow/react';
-import { ArrowUpLeft, Expand, Minus, Network, Plus, RotateCcw } from 'lucide-react';
+// The architectural canvas. Structure comes from graph/layout.ts (one level at
+// a time, progressively disclosed); positions come from state/positions.ts
+// (automatic on first appearance, manual once dragged, persisted per project
+// and view). Dragging updates positions live and commits on drop; nothing else
+// moves a node. The camera only moves on explicit requests (navigation, fit,
+// reset, auto-arrange), never on selection, chat or build updates.
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { BaseEdge, Background, BackgroundVariant, EdgeLabelRenderer, ReactFlow, ReactFlowProvider, useReactFlow, type EdgeProps, type NodeChangeset, type Viewport } from '@xyflow/react';
+import { CornerLeftUp, LayoutGrid, Maximize, Minus, Plus, Undo2, X } from 'lucide-react';
 import { computeConflicts } from '@/graph/conflicts';
-import { buildView, type CgEdge, type CgNode, type Scope } from '@/graph/layout';
+import { buildLevel, frameBox, representative, scopeKey, toFlow, type CgEdge, type CgNode, type CgNodeData, type EdgeMode, type Level } from '@/graph/layout';
 import { labelOf, spanText, trail } from '@/graph/model';
+import { bounds, type P } from '@/graph/pack';
 import { downloadDataUrl, exportGraphPng } from '@/lib/exportPng';
 import { cls, prefersReducedMotion } from '@/lib/motion';
-import { scopeNode, useActiveBuild, useStore } from '@/state/store';
-import { ArchitectureNode, FrameNode } from './ArchitectureNode';
+import { computePositions, useLayout } from '@/state/positions';
+import { scopeNode, useActiveBuild, useStore, type LegendFocus } from '@/state/store';
+import { ArchitectureNode, FrameNode, drill } from './ArchitectureNode';
 import { ConflictDetailsPopover } from './ConflictDetailsPopover';
+import { DiagnosticsLegend } from './DiagnosticsLegend';
 import { ConflictIndicator } from './ui';
 
-/** Feature-to-feature dependency at application level: an arc between siblings, below them. */
+/** Dependency between siblings on one row: an arc underneath instead of a line through neighbors. */
 function ArcEdge({ id, sourceX, sourceY, targetX, targetY, style, markerEnd, label, labelStyle }: EdgeProps<CgEdge>) {
-  const dip = 70 + Math.min(Math.abs(targetX - sourceX) * 0.18, 90);
-  const midX = (sourceX + targetX) / 2;
+  const dip = 56 + Math.min(Math.abs(targetX - sourceX) * 0.16, 80);
   const path = `M ${sourceX} ${sourceY} C ${sourceX} ${sourceY + dip}, ${targetX} ${targetY + dip}, ${targetX} ${targetY}`;
-  const ly = Math.max(sourceY, targetY) + dip * 0.75;
   return (
     <>
       <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} />
       {label && (
         <EdgeLabelRenderer>
-          <div className="cg-edge-label" style={{ transform: `translate(-50%, -50%) translate(${midX}px, ${ly}px)`, ...(labelStyle as object) }}>
+          <div className="cg-edge-label" style={{ transform: `translate(-50%, -50%) translate(${(sourceX + targetX) / 2}px, ${Math.max(sourceY, targetY) + dip * 0.75}px)`, ...(labelStyle as object) }}>
             {label}
           </div>
         </EdgeLabelRenderer>
@@ -37,12 +40,22 @@ function ArcEdge({ id, sourceX, sourceY, targetX, targetY, style, markerEnd, lab
 
 const nodeTypes = { cgNode: ArchitectureNode, cgFrame: FrameNode };
 const edgeTypes = { arc: ArcEdge };
-const keyOf = (s: Scope) => `${s.level}:${scopeNode(s)}`;
+const PAD = { top: 64, right: 28, bottom: 56, left: 28 };
+const READABLE = 0.62;
 
 export interface CanvasBridge {
   exportPng(): Promise<{ dataUrl: string; fileName: string } | null>;
 }
 export const canvasBridge: { current: CanvasBridge | null } = { current: null };
+
+const FOCUS: Record<LegendFocus, (d: CgNodeData) => boolean> = {
+  direct: (d) => d.conflict?.kind === 'direct',
+  contains: (d) => d.conflict?.kind === 'contains',
+  affected: (d) => d.conflict?.kind === 'affected',
+  suspected: (d) => !!d.conflict?.suspected,
+  failed: (d) => d.validation === 'failed',
+  unchecked: (d) => d.validation === 'unchecked' && d.role !== 'statement',
+};
 
 export function ArchitectureBreadcrumbs() {
   const idx = useStore((s) => s.idx);
@@ -50,29 +63,36 @@ export function ArchitectureBreadcrumbs() {
   const selection = useStore((s) => s.selection.nodeId);
   const conflicts = useStore((s) => s.conflicts);
   const goTo = useStore((s) => s.goTo);
+  const drillFolder = useStore((s) => s.drillFolder);
   const openConflict = useStore((s) => s.openConflict);
   if (!idx) return null;
   const sel = selection ? idx.byId.get(selection) : null;
-  const leaf = sel && sel.kind === 'statement' ? sel.id : scopeNode(scope);
-  const crumbs = trail(idx, leaf);
+  const leaf = sel && sel.kind === 'statement' && scope.level === 'function' ? sel.id : scopeNode(scope);
+  const crumbs: { key: string; label: string; onClick?: () => void; conflict?: ReturnType<typeof conflicts.get>; test: string }[] = [];
+  for (const n of trail(idx, leaf)) {
+    crumbs.push({ key: n.id, label: n.kind === 'statement' ? `Line ${n.span?.startLine}` : n.label, onClick: () => goTo(n.id), conflict: conflicts.get(n.id), test: `crumb-${n.kind}` });
+    if (n.kind === 'feature' && scope.level !== 'application') {
+      const folder = scope.level === 'feature' ? scope.folder : undefined;
+      if (folder) crumbs.push({ key: `folder:${folder}`, label: folder.split('/').pop() ?? folder, onClick: () => drillFolder(n.id, folder), test: 'crumb-folder' });
+    }
+  }
   return (
     <nav className="cg-crumbs" aria-label="Architecture level" data-testid="breadcrumbs">
       <ol>
-        {crumbs.map((n, i) => {
+        {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;
-          const c = conflicts.get(n.id);
           return (
-            <li key={n.id}>
+            <li key={c.key}>
               {last ? (
                 <span aria-current="page" className="cg-crumbs__here">
-                  {n.kind === 'statement' ? `Line ${n.span?.startLine}` : n.label}
+                  {c.label}
                 </span>
               ) : (
-                <button type="button" className="cg-crumbs__btn" onClick={() => goTo(n.id)} data-testid={`crumb-${n.kind}`}>
-                  {n.label}
+                <button type="button" className="cg-crumbs__btn" onClick={c.onClick} data-testid={c.test}>
+                  {c.label}
                 </button>
               )}
-              {c?.kind && c.kind !== 'affected' && <ConflictIndicator conflict={c} size="sm" onOpen={() => openConflict(n.id)} testId="crumb-conflict" />}
+              {c.conflict?.kind && c.conflict.kind !== 'affected' && <ConflictIndicator conflict={c.conflict} size="sm" onOpen={() => openConflict(c.key)} testId="crumb-conflict" />}
             </li>
           );
         })}
@@ -81,89 +101,82 @@ export function ArchitectureBreadcrumbs() {
   );
 }
 
-function Toolbar() {
-  const rf = useReactFlow<CgNode>();
+function Toolbar({ level, onFit, onArrange, onReset, hasManual }: { level: Level; onFit: () => void; onArrange: () => void; onReset: () => void; hasManual: boolean }) {
+  const rf = useReactFlow<CgNode, CgEdge>();
   const scope = useStore((s) => s.scope);
   const back = useStore((s) => s.back);
-  const showNeighbors = useStore((s) => s.showNeighbors);
-  const toggleNeighbors = useStore((s) => s.toggleNeighbors);
+  const edgeMode = useStore((s) => s.edgeMode);
+  const setEdgeMode = useStore((s) => s.setEdgeMode);
   const build = useActiveBuild();
   const patchView = useStore((s) => s.patchView);
   const setPatchView = useStore((s) => s.setPatchView);
   const guided = useStore((s) => s.interaction === 'guided');
   const impact = useStore((s) => s.impact);
-  const clearTrace = useStore((s) => s.clearTrace);
-  const d = prefersReducedMotion() ? 0 : 250;
+  const d = prefersReducedMotion() ? 0 : 180;
   const predictionPending = !!build?.preview?.prediction && !build.prediction && guided;
+  const modes: { id: EdgeMode; label: string; title: string }[] = [
+    { id: 'architecture', label: 'Architecture', title: 'Hierarchy and dependencies between components at this level' },
+    { id: 'dependencies', label: 'Dependencies', title: 'Also show callers and dependencies outside this level' },
+    { id: 'impact', label: 'Impact', title: impact ? 'Only relationships on the traced conflict paths' : 'Trace a conflict to see its impact paths' },
+  ];
   return (
     <div className="cg-toolbar" role="toolbar" aria-label="Canvas controls">
       {build && (build.options.length > 0 || build.preview) && build.status !== 'integrated' && build.status !== 'rejected' && (
-        <div className="cg-seg" role="group" aria-label="Graph view" data-testid="view-toggle">
-          <button type="button" aria-pressed={patchView === 'current'} onClick={() => setPatchView('current')}>
+        <div className="cg-seg cg-seg--sm" role="group" aria-label="Graph version" data-testid="view-toggle">
+          <button type="button" aria-pressed={patchView === 'current'} onClick={() => setPatchView('current')} title="The committed graph">
             Current
           </button>
-          <button type="button" aria-pressed={patchView === 'proposed'} disabled={!build.selectedOptionId || !build.options.length} onClick={() => setPatchView('proposed')} data-testid="view-proposed">
+          <button type="button" aria-pressed={patchView === 'proposed'} disabled={!build.selectedOptionId || !build.options.length} onClick={() => setPatchView('proposed')} data-testid="view-proposed" title="Predicted changes of the selected option (not generated)">
             Proposed
           </button>
-          <button type="button" aria-pressed={patchView === 'candidate'} disabled={!build.preview || predictionPending} title={predictionPending ? 'Submit your prediction to see the measured graph' : undefined} onClick={() => setPatchView('candidate')} data-testid="view-candidate">
+          <button type="button" aria-pressed={patchView === 'candidate'} disabled={!build.preview || predictionPending} title={predictionPending ? 'Submit your prediction to see the measured graph' : 'Changes measured from the validated candidate (not integrated)'} onClick={() => setPatchView('candidate')} data-testid="view-candidate">
             Candidate
           </button>
         </div>
       )}
+      <div className="cg-seg cg-seg--sm" role="group" aria-label="Relationships" data-testid="edge-mode">
+        {modes.map((m) => (
+          <button key={m.id} type="button" aria-pressed={edgeMode === m.id} title={m.title} disabled={m.id === 'impact' && !impact && edgeMode !== 'impact'} onClick={() => setEdgeMode(m.id)} data-testid={`edges-${m.id}`}>
+            {m.label}
+          </button>
+        ))}
+      </div>
       {impact && (
-        <button type="button" className="cg-tool is-on" onClick={clearTrace} data-testid="clear-trace">
-          Tracing impact · clear
+        <button type="button" className="cg-tool is-trace" onClick={() => useStore.getState().clearTrace()} title="Stop highlighting the traced conflict paths" data-testid="clear-trace">
+          <X size={13} /> Clear trace
         </button>
       )}
-      {(scope.level === 'feature' || scope.level === 'module') && (
-        <button type="button" className={cls('cg-tool', showNeighbors && 'is-on')} aria-pressed={showNeighbors} onClick={toggleNeighbors} title="Show callers and dependencies outside this level" data-testid="toggle-neighbors">
-          <Network size={14} /> Dependencies
-        </button>
-      )}
-      {scope.level !== 'application' && (
-        <button type="button" className="cg-icon-btn" onClick={back} aria-label="Up one level" title="Up one level (Esc)" data-testid="level-up">
-          <ArrowUpLeft size={15} />
-        </button>
-      )}
-      <button type="button" className="cg-icon-btn" onClick={() => void rf.zoomIn({ duration: d })} aria-label="Zoom in" title="Zoom in">
-        <Plus size={15} />
+      <span className="cg-toolbar__sep" aria-hidden="true" />
+      <button type="button" className="cg-icon-btn" onClick={onArrange} aria-label="Auto-arrange graph" title="Auto-arrange graph (recomputes every position at this level)" data-testid="auto-arrange">
+        <LayoutGrid size={15} />
       </button>
-      <button type="button" className="cg-icon-btn" onClick={() => void rf.zoomOut({ duration: d })} aria-label="Zoom out" title="Zoom out">
+      <button type="button" className="cg-icon-btn" onClick={onReset} disabled={!hasManual} aria-label="Reset manual layout" title={hasManual ? 'Reset manual layout (moved nodes return to their automatic positions)' : 'No manually moved nodes at this level'} data-testid="reset-layout">
+        <Undo2 size={15} />
+      </button>
+      <button type="button" className="cg-icon-btn" onClick={onFit} aria-label="Fit graph to viewport" title="Fit graph to viewport" data-testid="fit-view">
+        <Maximize size={14} />
+      </button>
+      <button type="button" className="cg-icon-btn" onClick={() => void rf.zoomOut({ duration: d })} aria-label="Zoom out" title="Zoom out" data-testid="zoom-out">
         <Minus size={15} />
       </button>
-      <button type="button" className="cg-icon-btn" onClick={() => void rf.fitView({ padding: 0.18, duration: d, maxZoom: 1.1 })} aria-label="Zoom to fit" title="Zoom to fit" data-testid="fit-view">
-        <Expand size={15} />
+      <button type="button" className="cg-icon-btn" onClick={() => void rf.zoomIn({ duration: d })} aria-label="Zoom in" title="Zoom in" data-testid="zoom-in">
+        <Plus size={15} />
       </button>
-      <button type="button" className="cg-icon-btn" onClick={() => useStore.getState().requestCamera('reset')} aria-label="Reset view" title="Reset view" data-testid="reset-view">
-        <RotateCcw size={15} />
-      </button>
-    </div>
-  );
-}
-
-function Legend() {
-  const patchView = useStore((s) => s.patchView);
-  return (
-    <div className="cg-legend" aria-label="Legend">
-      <span className="cg-legend__q cg-q--direct cg-q--error">?</span> Detected here
-      <span className="cg-legend__q cg-q--contains cg-q--error">?</span> Inside
-      <span className="cg-legend__q cg-q--affected cg-q--warning">?</span> Potentially affected
-      <span className="cg-legend__q is-suspected cg-q--direct cg-q--warning">?</span> Suspected cause
-      <span className="cg-legend__sw is-failed" /> Test failed
-      <span className="cg-legend__sw is-unchecked" /> Unchecked
-      {patchView !== 'current' && (
+      {scope.level !== 'application' && (
         <>
-          <span className="cg-legend__sw is-added" /> Proposed new
-          <span className="cg-legend__sw is-modified" /> Modified
-          <span className="cg-legend__sw is-removed" /> Proposed removal
+          <span className="cg-toolbar__sep" aria-hidden="true" />
+          <button type="button" className="cg-icon-btn" onClick={back} aria-label="Up one level" title="Up one level (Esc)" data-testid="level-up">
+            <CornerLeftUp size={15} />
+          </button>
         </>
       )}
+      {level.hidden > 0 && <span className="cg-toolbar__note">{level.hidden} more not shown</span>}
     </div>
   );
 }
 
 function Inner() {
-  const rf = useReactFlow<CgNode>();
+  const rf = useReactFlow<CgNode, CgEdge>();
   const containerRef = useRef<HTMLDivElement>(null);
   const memory = useRef(new Map<string, Viewport>());
   const idx = useStore((s) => s.idx);
@@ -171,13 +184,24 @@ function Inner() {
   const conflicts = useStore((s) => s.conflicts);
   const scope = useStore((s) => s.scope);
   const selection = useStore((s) => s.selection);
-  const showNeighbors = useStore((s) => s.showNeighbors);
+  const edgeMode = useStore((s) => s.edgeMode);
+  const reveal = useStore((s) => s.reveal);
   const impact = useStore((s) => s.impact);
   const build = useActiveBuild();
   const patchView = useStore((s) => s.patchView);
   const learningTrace = useStore((s) => s.learningTrace);
   const camera = useStore((s) => s.camera);
-  const clientKind = useStore((s) => s.client.kind);
+  const legendFocus = useStore((s) => s.legendFocus);
+  const key = scopeKey(scope);
+  const view = useLayout((s) => s.views[key]);
+  const [drag, setDragState] = useState<Record<string, P>>({});
+  // Mirrors `drag` so the drop can commit without side effects inside a state updater.
+  const dragRef = useRef<Record<string, P>>({});
+  const setDrag = useCallback((next: Record<string, P>) => {
+    dragRef.current = next;
+    setDragState(next);
+  }, []);
+  const dragStart = useRef<{ frame: P; members: Record<string, P> } | null>(null);
 
   const overlay = useMemo(() => {
     if (!build) return null;
@@ -185,16 +209,11 @@ function Inner() {
     if (patchView === 'candidate') return build.preview?.actualGraphChanges ?? null;
     return null;
   }, [build, patchView]);
+  const viewConflicts = useMemo(() => (idx && patchView === 'candidate' && build?.preview ? computeConflicts(idx, build.preview.candidateDiagnostics, build.preview.checks) : conflicts), [idx, patchView, build, conflicts]);
 
-  const processing = useMemo(() => {
-    if (!build || !(build.status === 'planning' || build.status === 'generating' || build.status === 'applying')) return [];
-    const opt = build.options.find((o) => o.optionId === build.selectedOptionId);
-    return [build.moduleId, ...(opt?.graphChanges.nodes.filter((n) => n.change === 'modified').map((n) => n.id) ?? [])];
-  }, [build]);
-
-  const highlight = useMemo(() => {
-    const nodes: string[] = [];
+  const impactEdges = useMemo(() => {
     const edges: { fromId: string; toId: string }[] = [];
+    const nodes: string[] = [];
     if (impact && idx) {
       for (const id of impact.diagnosticIds) {
         const d = idx.diagById.get(id);
@@ -204,71 +223,215 @@ function Inner() {
           edges.push(...p.edges);
         }
         if (d.nodeId) nodes.push(d.nodeId);
+        else if (d.moduleId) nodes.push(d.moduleId);
       }
     }
     if (learningTrace) for (const p of learningTrace) edges.push(...p.edges);
-    return { nodes, edges };
+    return { edges, nodes };
   }, [impact, idx, learningTrace]);
 
-  // Candidate view shows the candidate's own measured findings and checks, not the committed ones.
-  const viewConflicts = useMemo(() => (idx && patchView === 'candidate' && build?.preview ? computeConflicts(idx, build.preview.candidateDiagnostics, build.preview.checks) : conflicts), [idx, patchView, build, conflicts]);
+  const pinned = useMemo(() => [selection.nodeId, ...impactEdges.nodes].filter(Boolean) as string[], [selection.nodeId, impactEdges]);
 
-  const view = useMemo(() => {
-    if (!idx) return { nodes: [] as CgNode[], edges: [] as CgEdge[] };
-    return buildView({ idx, scope, conflicts: viewConflicts, showNeighbors, overlay, highlightNodes: highlight.nodes, highlightEdges: highlight.edges, selectedId: selection.nodeId, processing });
-  }, [idx, scope, viewConflicts, showNeighbors, overlay, highlight, selection.nodeId, processing]);
+  const level = useMemo<Level | null>(() => {
+    if (!idx) return null;
+    return buildLevel({ idx, scope, conflicts: viewConflicts, edgeMode, overlay, overlayKind: patchView === 'current' ? null : patchView, reveal: reveal[key] ?? 0, pinned, impactEdges: impactEdges.edges });
+  }, [idx, scope, viewConflicts, edgeMode, overlay, patchView, reveal, key, pinned, impactEdges]);
 
-  const key = keyOf(scope);
-
+  const computed = useMemo(() => (level ? computePositions(level, view) : { pos: {}, added: {} }), [level, view]);
   useEffect(() => {
-    const duration = prefersReducedMotion() ? 0 : 420;
-    const run = () => {
-      if (camera.kind === 'reset') {
-        memory.current.delete(key);
-        void rf.fitView({ padding: 0.18, duration, maxZoom: 1 });
-        return;
+    if (level && Object.keys(computed.added).length) useLayout.getState().commitAuto(level.key, computed.added);
+  }, [computed, level]);
+  useEffect(() => setDrag({}), [key, setDrag]);
+
+  const positions = useMemo(() => ({ ...computed.pos, ...drag }), [computed.pos, drag]);
+
+  const deco = useMemo(() => {
+    if (!level || !idx) return null;
+    const rep = (id: string | null | undefined) => (id ? representative(level, idx, id) : null);
+    const hiEdges = new Set<string>();
+    const hiNodes = new Set<string>();
+    const want = new Set(impactEdges.edges.map((e) => `${e.fromId}->${e.toId}`));
+    if (want.size) {
+      for (const e of level.edges) {
+        if (e.refs.some((r) => want.has(`${r.fromId}->${r.toId}`))) {
+          hiEdges.add(`${e.source}->${e.target}`);
+          hiNodes.add(e.source);
+          hiNodes.add(e.target);
+        }
       }
-      if (camera.kind === 'restore' && memory.current.has(key)) {
-        void rf.setViewport(memory.current.get(key)!, { duration });
+      for (const n of impactEdges.nodes) {
+        const r = rep(n);
+        if (r) hiNodes.add(r);
+      }
+    }
+    const processing = new Set<string>();
+    if (build && ['planning', 'generating', 'applying'].includes(build.status)) {
+      const r = rep(build.moduleId);
+      if (r) processing.add(r);
+    }
+    return { selected: rep(selection.nodeId), highlightNodes: hiNodes, highlightEdges: hiEdges, processing, manual: new Set(Object.keys(view?.manual ?? {})), focus: legendFocus ? FOCUS[legendFocus] : null };
+  }, [level, idx, selection.nodeId, impactEdges, build, view, legendFocus]);
+
+  const flow = useMemo(() => (level && deco ? toFlow(level, positions, deco) : { nodes: [] as CgNode[], edges: [] as CgEdge[] }), [level, positions, deco]);
+
+  // ---------------------------------------------------------------- camera
+  const fitReadable = useCallback(
+    (duration: number, focusId?: string | null) => {
+      const el = containerRef.current;
+      if (!el || !level) return;
+      const W = el.clientWidth;
+      const H = el.clientHeight;
+      const boxes = flow.nodes.map((n) => ({ x: n.position.x, y: n.position.y, w: n.width ?? 200, h: n.height ?? 60 }));
+      if (!boxes.length || !W || !H) return;
+      const b = bounds(boxes);
+      const aw = W - PAD.left - PAD.right;
+      const ah = H - PAD.top - PAD.bottom;
+      let zoom = Math.min(aw / b.w, ah / b.h, 1);
+      let cx = b.x + b.w / 2;
+      let cy = b.y + b.h / 2;
+      if (zoom < READABLE) {
+        // Too large to read in one screen: keep labels readable and start at what matters.
+        zoom = READABLE;
+        const target = (focusId && flow.nodes.find((n) => n.id === focusId)) || flow.nodes.find((n) => n.type === 'cgNode' && n.data.conflict?.kind && n.data.conflict.kind !== 'affected') || null;
+        if (target) {
+          cx = Math.min(Math.max(target.position.x + (target.width ?? 0) / 2, b.x + aw / 2 / zoom), b.x + b.w - aw / 2 / zoom);
+          cy = Math.min(Math.max(target.position.y + (target.height ?? 0) / 2, b.y + ah / 2 / zoom), b.y + b.h - ah / 2 / zoom);
+        } else {
+          cx = b.x + aw / 2 / zoom;
+          cy = b.y + ah / 2 / zoom;
+        }
+      }
+      void rf.setViewport({ x: PAD.left + aw / 2 - cx * zoom, y: PAD.top + ah / 2 - cy * zoom, zoom }, { duration });
+    },
+    [flow.nodes, level, rf],
+  );
+
+  const handled = useRef(-1);
+  useEffect(() => {
+    if (!level || camera.token === handled.current || !flow.nodes.length) return;
+    const duration = prefersReducedMotion() ? 0 : 320;
+    const id = requestAnimationFrame(() => {
+      handled.current = camera.token;
+      if (camera.kind === 'restore' && memory.current.has(level.key)) {
+        void rf.setViewport(memory.current.get(level.key)!, { duration });
         return;
       }
       if (camera.kind === 'focus' && camera.nodeId) {
-        const n = rf.getInternalNode(camera.nodeId);
-        if (n) {
-          const p = n.internals.positionAbsolute;
-          void rf.setCenter(p.x + (n.measured.width ?? n.width ?? 200) / 2, p.y + (n.measured.height ?? n.height ?? 60) / 2, { zoom: Math.max(Math.min(rf.getZoom(), 1.15), 0.95), duration });
+        const r = idx ? representative(level, idx, camera.nodeId) : null;
+        const n = r ? flow.nodes.find((x) => x.id === r) : null;
+        if (n && memory.current.has(level.key)) {
+          void rf.setCenter(n.position.x + (n.width ?? 0) / 2, n.position.y + (n.height ?? 0) / 2, { zoom: Math.max(rf.getZoom(), 0.8), duration });
           return;
         }
+        return fitReadable(duration, r);
       }
-      void rf.fitView({ padding: 0.18, duration, maxZoom: 1.05 });
-    };
-    const id = requestAnimationFrame(() => requestAnimationFrame(run));
+      fitReadable(duration, camera.kind === 'reset' ? null : deco?.selected);
+    });
     return () => cancelAnimationFrame(id);
+    // Runs for a new camera request (and once the new level has nodes), never for unrelated updates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [camera.token, view]);
+  }, [camera.token, level?.key, flow.nodes.length > 0]);
 
-  const onMoveEnd = useCallback((_: unknown, vp: Viewport) => memory.current.set(key, vp), [key]);
+  const onMoveEnd = useCallback((_: unknown, vp: Viewport) => level && memory.current.set(level.key, vp), [level]);
 
-  const real = (nodeId: string) => (nodeId.startsWith('frame:') ? nodeId.slice(6) : nodeId);
-  const onKeyDown = useCallback((e: KeyboardEvent<HTMLDivElement>) => {
-    const el = (document.activeElement as HTMLElement | null)?.closest('.react-flow__node');
-    const id = el?.getAttribute('data-id');
-    if (!id) return;
-    const s = useStore.getState();
-    const ref = real(id);
-    if (!s.idx?.byId.has(ref)) return;
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      if (id.startsWith('frame:')) s.selectNode(ref, { openSource: true });
-      else s.drillInto(ref);
-    } else if (e.key === ' ') {
-      e.preventDefault();
-      s.selectNode(ref);
-    } else if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
-      e.preventDefault();
-      if (s.conflicts.get(ref)?.kind) s.openConflict(ref);
-    }
-  }, []);
+  // Switching to Dependencies is an explicit request that can add callers and callees outside the view:
+  // bring them in only if some node is off screen; otherwise the camera stays where the user left it.
+  const latest = useRef({ flow, fitReadable });
+  useEffect(() => {
+    latest.current = { flow, fitReadable };
+  });
+  const modeSeen = useRef(edgeMode);
+  useEffect(() => {
+    if (modeSeen.current === edgeMode) return;
+    modeSeen.current = edgeMode;
+    if (edgeMode !== 'dependencies') return;
+    // Runs once the new nodes have positions (they are committed right after the first render).
+    const id = setTimeout(() => {
+      const el = containerRef.current;
+      if (!el) return;
+      const vp = rf.getViewport();
+      const off = latest.current.flow.nodes.some((n) => {
+        const x = n.position.x * vp.zoom + vp.x;
+        const y = n.position.y * vp.zoom + vp.y;
+        return x < 0 || y < 0 || x + (n.width ?? 0) * vp.zoom > el.clientWidth || y + (n.height ?? 0) * vp.zoom > el.clientHeight;
+      });
+      if (off) latest.current.fitReadable(prefersReducedMotion() ? 0 : 260);
+    }, 60);
+    return () => clearTimeout(id);
+  }, [edgeMode, rf]);
+
+  // ------------------------------------------------------------------ drag
+  const onNodesChange = useCallback(
+    (changes: NodeChangeset<CgNode>) => {
+      if (!level) return;
+      const next: Record<string, P> = {};
+      for (const ch of changes.getByType('position')) {
+        if (!ch.position) continue;
+        if (level.frame && ch.id === level.frame.id) {
+          const start = dragStart.current;
+          if (!start) continue;
+          const dx = ch.position.x - start.frame.x;
+          const dy = ch.position.y - start.frame.y;
+          for (const [id, p] of Object.entries(start.members)) next[id] = { x: p.x + dx, y: p.y + dy };
+        } else next[ch.id] = ch.position;
+      }
+      if (Object.keys(next).length) setDrag({ ...dragRef.current, ...next });
+    },
+    [level, setDrag],
+  );
+  const onNodeDragStart = useCallback(
+    (_: unknown, node: CgNode) => {
+      if (!level?.frame || node.id !== level.frame.id) return;
+      const fb = frameBox(level, positions);
+      if (!fb) return;
+      const members: Record<string, P> = {};
+      for (const i of level.items) if (i.frame === level.frame.id && positions[i.id]) members[i.id] = positions[i.id];
+      dragStart.current = { frame: { x: fb.x, y: fb.y }, members };
+    },
+    [level, positions],
+  );
+  const onNodeDragStop = useCallback(() => {
+    dragStart.current = null;
+    const moved = dragRef.current;
+    // Commit first, then drop the live overlay: both land in one render, so nothing jumps.
+    if (level && Object.keys(moved).length) useLayout.getState().setManual(level.key, moved);
+    setDrag({});
+  }, [level, setDrag]);
+
+  const arrange = useCallback(() => {
+    if (!level) return;
+    useLayout.getState().autoArrange(level);
+    memory.current.delete(level.key);
+    useStore.getState().requestCamera('reset');
+  }, [level]);
+  const resetManual = useCallback(() => {
+    if (!level) return;
+    useLayout.getState().resetManual(level.key);
+  }, [level]);
+
+  const real = (id: string) => (id.startsWith('frame:') ? id.slice(6) : id);
+  const onKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLDivElement>) => {
+      const el = (document.activeElement as HTMLElement | null)?.closest('.react-flow__node');
+      const id = el?.getAttribute('data-id');
+      if (!id || !level) return;
+      const s = useStore.getState();
+      const item = level.items.find((i) => i.id === id);
+      const ref = real(id);
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (item) drill(item.id, item.data);
+        else if (s.idx?.byId.has(ref)) s.selectNode(ref, { openSource: true });
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        if (s.idx?.byId.has(ref)) s.selectNode(ref);
+      } else if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        e.preventDefault();
+        if (s.conflicts.get(ref)?.kind) s.openConflict(ref);
+      }
+    },
+    [level],
+  );
 
   useEffect(() => {
     canvasBridge.current = {
@@ -277,15 +440,16 @@ function Inner() {
         const el = containerRef.current?.querySelector<HTMLElement>('.react-flow__viewport');
         if (!el || !s.snapshot || !s.idx) return null;
         const crumbs = trail(s.idx, scopeNode(s.scope)).map((n) => n.label);
+        if (s.scope.level === 'feature' && s.scope.folder) crumbs.push(s.scope.folder.split('/').pop() ?? s.scope.folder);
         const d = s.selection.issueId ? s.idx.diagById.get(s.selection.issueId) : null;
-        const view = s.patchView === 'current' ? 'Current' : s.patchView === 'proposed' ? 'Proposed' : 'Candidate';
-        const fileName = `${s.snapshot.displayName}-${s.snapshot.revision}-${crumbs.at(-1)}-${view}.png`.replace(/[^\w.-]+/g, '_');
+        const v = s.patchView === 'current' ? 'Current' : s.patchView === 'proposed' ? 'Proposed' : 'Candidate';
+        const fileName = `${s.snapshot.displayName}-${s.snapshot.revision}-${crumbs.at(-1)}-${v}.png`.replace(/[^\w.-]+/g, '_');
         const out = await exportGraphPng(el, rf.getNodes(), {
           project: s.snapshot.displayName,
           revision: s.snapshot.revision,
           scope: crumbs.join(' / '),
-          view,
-          viewNote: view === 'Current' ? 'Committed graph' : view === 'Proposed' ? 'Predicted changes, not generated' : 'Measured from candidate validation, not integrated',
+          view: v,
+          viewNote: v === 'Current' ? 'Committed graph' : v === 'Proposed' ? 'Predicted changes, not generated' : 'Measured from candidate validation, not integrated',
           dataSource: s.client.kind === 'example' ? 'Example data' : 'Live analysis',
           selectedDiagnostic: d ? `${d.severity === 'error' ? 'Error' : 'Warning'} · ${d.message} · ${spanText(d.span)}` : null,
           fileName,
@@ -299,59 +463,69 @@ function Inner() {
     };
   }, [rf]);
 
-  if (!snapshot || !idx) return null;
-  const level = scope.level;
-  const viewText = patchView === 'current' ? `Committed · ${snapshot.revision}${clientKind === 'example' ? ' · Example data' : ''}` : patchView === 'proposed' ? 'Proposed · predicted, not generated' : 'Candidate · measured, not integrated';
+  if (!snapshot || !idx || !level) return null;
+  const hasManual = Object.keys(view?.manual ?? {}).length > 0;
   return (
-    <div ref={containerRef} className={cls('cg-canvas', patchView !== 'current' && 'is-overlay')} onKeyDown={onKeyDown} data-scope={key} data-view={patchView} tabIndex={-1} aria-label="Architectural flow">
+    <div ref={containerRef} className={cls('cg-canvas', patchView !== 'current' && 'is-overlay')} onKeyDown={onKeyDown} data-scope={key} data-view={patchView} data-edge-mode={edgeMode} tabIndex={-1} aria-label="Architectural canvas">
       <ReactFlow
-        nodes={view.nodes}
-        edges={view.edges}
+        nodes={flow.nodes}
+        edges={flow.edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         forceColorMode="dark"
+        onNodesChange={onNodesChange}
+        onNodeDragStart={onNodeDragStart}
+        onNodeDragStop={onNodeDragStop}
         onNodeClick={(_, n) => {
           const s = useStore.getState();
           const ref = real(n.id);
-          if (!s.idx?.byId.has(ref)) return;
-          s.selectNode(ref, { openSource: n.id.startsWith('frame:') ? false : s.idx.byId.get(ref)?.kind === 'statement' });
+          if (n.data.role === 'more') return drill(n.id, n.data);
+          if (!s.idx?.byId.has(ref) || n.id.startsWith('frame:')) return;
+          s.selectNode(ref, { openSource: s.idx.byId.get(ref)?.kind === 'statement' });
         }}
         onNodeDoubleClick={(_, n) => {
-          const ref = real(n.id);
-          if (useStore.getState().idx?.byId.has(ref) && !n.id.startsWith('frame:')) useStore.getState().drillInto(ref);
+          if (!n.id.startsWith('frame:')) drill(n.id, n.data);
         }}
         onPaneClick={() => useStore.getState().openConflict(null)}
         onMoveEnd={onMoveEnd}
         zoomOnDoubleClick={false}
-        nodesDraggable={false}
+        nodesDraggable
+        nodeDragThreshold={4}
+        selectNodesOnDrag={false}
         nodesConnectable={false}
         elementsSelectable
         nodesFocusable
         edgesFocusable={false}
         minZoom={0.15}
-        maxZoom={2.4}
-        fitView
+        maxZoom={2}
         proOptions={{ hideAttribution: true }}
-        aria-label={`Architecture, ${level} level`}
+        aria-label={`Architecture, ${scope.level} level`}
       >
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="var(--cg-grid)" />
+        <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="var(--cg-grid)" />
       </ReactFlow>
       <div className="cg-canvas__top">
         <ArchitectureBreadcrumbs />
-        <Toolbar />
+        <Toolbar level={level} onFit={() => fitReadable(prefersReducedMotion() ? 0 : 260)} onArrange={arrange} onReset={resetManual} hasManual={hasManual} />
       </div>
       <div className="cg-canvas__bottom">
-      <Legend />
-      <div className={cls('cg-viewlabel', patchView !== 'current' && 'is-overlay')} data-testid="view-label">
-        <strong>{patchView === 'current' ? 'Architecture' : patchView === 'proposed' ? 'Proposed' : 'Candidate'}</strong>
-        <span>{viewText}</span>
-        {learningTrace && <span className="cg-viewlabel__trace">tracing {learningTrace.length} path{learningTrace.length === 1 ? '' : 's'} to the new module</span>}
-        <span className="cg-viewlabel__level">
-          {level === 'application' ? 'Application level' : level === 'feature' ? 'Feature level' : level === 'module' ? 'Module level' : 'Function level'} · {labelOf(idx, scopeNode(scope))}
-        </span>
+        <DiagnosticsLegend level={level} />
+        {patchView !== 'current' && (
+          <div className="cg-viewlabel is-overlay" data-testid="view-label">
+            <strong>{patchView === 'proposed' ? 'Proposed' : 'Candidate'}</strong>
+            <span>{patchView === 'proposed' ? 'predicted, not generated' : 'measured from validation, not integrated'}</span>
+            {learningTrace && <span className="cg-viewlabel__trace">tracing {learningTrace.length} path{learningTrace.length === 1 ? '' : 's'}</span>}
+          </div>
+        )}
+        {patchView === 'current' && (
+          <div className="cg-viewlabel" data-testid="view-label">
+            <span>
+              {scope.level === 'application' ? 'Application' : scope.level === 'feature' ? (scope.folder ? 'Folder' : 'Feature') : scope.level === 'module' ? 'Module' : 'Function'} · {scope.level === 'feature' && scope.folder ? scope.folder : labelOf(idx, scopeNode(scope))}
+            </span>
+            {hasManual && <span className="cg-viewlabel__manual">manual layout</span>}
+          </div>
+        )}
       </div>
-      </div>
-      <ConflictDetailsPopover containerRef={containerRef} />
+      <ConflictDetailsPopover containerRef={containerRef} anchor={positions} />
     </div>
   );
 }
@@ -363,4 +537,3 @@ export function ArchitectureCanvas() {
     </ReactFlowProvider>
   );
 }
-

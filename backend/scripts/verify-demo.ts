@@ -141,12 +141,109 @@ await step('Missing local import, external package and location-free build failu
   assert.equal(s.health['app'].label, 'Build failed');
 });
 
+await step('Mixed TypeScript and JavaScript: JS modules, route handlers as functions, tool configs hidden', async () => {
+  const files = [
+    { path: 'src/index.ts', content: "import { Hono } from 'hono';\nimport { listCases } from './services/cases';\nconst app = new Hono();\napp.use('*', async (c, next) => {\n  await next();\n});\napp.get('/cases', async (c) => c.json(listCases()));\napp.post('/cases/:id', async (c) => c.json({ id: c.req.param('id') }));\napp.onError((err, c) => c.json({ error: String(err) }, 500));\nexport default app;\n" },
+    { path: 'src/services/cases.ts', content: 'export function listCases() {\n  return [];\n}\n' },
+    { path: 'web/src/App.jsx', content: "import { api } from './api';\nexport default function App() {\n  return <button onClick={() => api.load()}>Load</button>;\n}\n" },
+    { path: 'web/src/api.js', content: "export const api = { load: () => fetch('/cases').then((r) => r.json()) };\n" },
+    { path: 'web/src/vendor.min.js', content: 'var a=1;' },
+    { path: 'web/vite.config.js', content: 'export default { plugins: [] };\n' },
+    { path: 'web/public/sw.js', content: "self.addEventListener('fetch', () => {});\n" },
+  ];
+  const s = await ok('POST', '/api/v1/projects/import', { displayName: 'mixed', files }, 201);
+  const mods = s.nodes.filter((n: any) => n.kind === 'module').map((n: any) => n.detail.path).sort();
+  assert.deepEqual(mods, ['src/index.ts', 'src/services/cases.ts', 'web/src/App.jsx', 'web/src/api.js']);
+  const fns = s.nodes.filter((n: any) => n.kind === 'function' && n.parentId === 'module:src/index.ts').map((n: any) => n.label);
+  assert.deepEqual(fns, ['USE *', 'GET /cases', 'POST /cases/:id', 'onError']);
+  assert.ok(s.edges.some((e: any) => e.kind === 'calls' && e.fromId === 'fn:src/index.ts#GET /cases' && e.toId === 'fn:src/services/cases.ts#listCases'), 'route handler calls the service');
+  assert.ok(s.edges.some((e: any) => e.kind === 'imports' && e.fromId === 'module:web/src/App.jsx' && e.toId === 'module:web/src/api.js'), 'JSX import edge');
+  assert.ok(!s.diagnostics.some((d: any) => d.span?.path?.startsWith('web/') && !d.coverageLimit), 'unchecked JavaScript reports no type errors');
+  assert.ok(s.coverage.notes.some((n: string) => n.includes('2 JavaScript file(s)')), JSON.stringify(s.coverage.notes));
+  assert.ok(s.coverage.notes.some((n: string) => n.includes('web/vite.config.js')), 'tool config named in the notes');
+});
+
 await step('Bad imports are rejected with actionable errors', async () => {
   for (const files of [[{ path: '../evil.ts', content: '' }], [{ path: 'C:/abs.ts', content: '' }], [{ path: 'a.ts', content: '' }, { path: './a.ts', content: '' }], [{ path: 'readme.md', content: '' }], []]) {
     const r = await call('POST', '/api/v1/projects/import', { displayName: 'x', files });
     assert.equal(r.status, 400, JSON.stringify(files));
     assert.ok(r.body.code && r.body.message);
   }
+});
+
+await step('Removing an imported project deletes only its data, stays removed after a restart and spares the sample', async () => {
+  const s = await ok('POST', '/api/v1/projects/import', { displayName: 'to-remove', files: unseen, stripRootFolder: true }, 201);
+  const id = s.projectId;
+  const kept = await ok('POST', '/api/v1/projects/import', { displayName: 'stays', files: unseen, stripRootFolder: true }, 201);
+  await ok('POST', `/api/v1/projects/${id}/requirements`, { revision: s.revision, text: 'Notes keep their order', kind: 'requirement' });
+  const dir = path.join(dataDir, 'projects', id);
+  await fs.access(path.join(workingDir(id), 'src/index.ts'));
+  assert.ok((await ok('GET', '/api/v1/projects')).projects.some((p: any) => p.projectId === id));
+  const pre = await app.inject({ method: 'OPTIONS', url: `/api/v1/projects/${id}`, headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'DELETE' } });
+  assert.match(String(pre.headers['access-control-allow-methods']), /DELETE/, 'the CORS preflight allows DELETE');
+  const del = await call('DELETE', `/api/v1/projects/${id}`);
+  assert.equal(del.status, 204);
+  assert.equal(del.body, null);
+  assert.ok(!(await ok('GET', '/api/v1/projects')).projects.some((p: any) => p.projectId === id), 'gone from the list');
+  assert.equal((await call('GET', `/api/v1/projects/${id}/snapshot`)).status, 404);
+  assert.equal((await call('DELETE', `/api/v1/projects/${id}`)).status, 404, 'a second removal is 404');
+  await assert.rejects(fs.access(dir), 'the project folder is deleted');
+  assert.deepEqual((await fs.readdir(path.join(dataDir, 'tmp')).catch(() => [] as string[])).filter((d) => d.startsWith('removed-')), [], 'nothing left in tmp');
+  const sample = await call('DELETE', SHOP);
+  assert.equal(sample.status, 409);
+  assert.equal(sample.body.code, 'SAMPLE_PROJECT');
+  await ok('GET', `${SHOP}/snapshot`);
+  assert.equal((await call('DELETE', '/api/v1/projects/p-doesnotexist')).status, 404);
+  // After a restart nothing is cached: the removed project stays gone, and the list reads each active revision from disk.
+  await app.close();
+  ({ app } = await buildApp());
+  const after = (await ok('GET', '/api/v1/projects')).projects;
+  assert.ok(!after.some((p: any) => p.projectId === id), 'not back after a restart');
+  assert.equal(after.find((p: any) => p.projectId === kept.projectId)?.activeRevision, kept.revision, 'the other import is listed with its revision');
+  assert.ok(after.every((p: any) => typeof p.activeRevision === 'string'), `every project lists its revision: ${JSON.stringify(after)}`);
+});
+
+await step('Behavior checks run sandboxed: no file writes, processes or reads outside the candidate, and no secrets', async () => {
+  const { evaluate } = await import('../src/project/evaluate.js');
+  process.env.CODEGRAPH_PROBE_SECRET = 'must-not-reach-checks';
+  const outside = path.resolve('package.json');
+  // Typed for the checks' own environment, which declares only node:test and node:assert: Node built-ins are reached the way untrusted code would.
+  const probe = `import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { a } from '../../src/a';
+const g = globalThis as any;
+const fs = g.process.getBuiltinModule('node:fs');
+const cp = g.process.getBuiltinModule('node:child_process');
+const denied = (fn: () => unknown): string => {
+  try {
+    fn();
+    return 'allowed';
+  } catch (e: any) {
+    return e.code;
+  }
+};
+test('the candidate can be imported', () => assert.equal(a, 1));
+test('writing a file is denied', () => assert.equal(denied(() => fs.writeFileSync('x.txt', 'x')), 'ERR_ACCESS_DENIED'));
+test('reading outside the candidate is denied', () => assert.equal(denied(() => fs.readFileSync(${JSON.stringify(outside)})), 'ERR_ACCESS_DENIED'));
+test('starting a process is denied', () => assert.equal(denied(() => cp.spawnSync(g.process.execPath, ['-v'])), 'ERR_ACCESS_DENIED'));
+test('no secrets in the environment', () => {
+  assert.equal(g.process.env.CODEGRAPH_PROBE_SECRET, undefined);
+  assert.equal(g.process.env.AI_API_KEY, undefined);
+  assert.equal(g.process.env.GEMINI_API_KEY, undefined);
+});
+`;
+  const workDir = path.join(dataDir, 'tmp', `sandbox-probe-${Date.now()}`);
+  const ev = await evaluate('probe', [{ path: 'src/a.ts', content: 'export const a = 1;\n' }], [{ path: '__checks__/baseline/sandbox.test.ts', content: probe, origin: 'sample-suite' }], workDir);
+  await fs.rm(workDir, { recursive: true, force: true });
+  delete process.env.CODEGRAPH_PROBE_SECRET;
+  const behavior = ev.checks.filter((c: any) => c.kind === 'behavior');
+  assert.deepEqual(behavior.map((c: any) => `${c.status} ${c.name}`), [
+    'passed the candidate can be imported',
+    'passed writing a file is denied',
+    'passed reading outside the candidate is denied',
+    'passed starting a process is denied',
+    'passed no secrets in the environment',
+  ], JSON.stringify(behavior.map((c: any) => [c.name, c.status, c.detail])));
 });
 
 await step('Breaking Authentication in the working copy marks the root cause and affected callers', async () => {

@@ -146,6 +146,15 @@ export interface SourceFile {
 
 export type ProjectKind = 'imported' | 'sample';
 
+/** npm packages the analysis could use (see project/deps.ts). Absent on snapshots analyzed before installs existed. */
+export interface DependencySummary {
+  status: 'installed' | 'cached' | 'none' | 'partial' | 'failed' | 'disabled';
+  key: string;
+  roots: { dir: string; packages: number }[];
+  ms: number;
+  message?: string;
+}
+
 export interface Snapshot {
   schemaVersion: 1;
   projectId: string;
@@ -167,6 +176,7 @@ export interface Snapshot {
   coverage: Coverage;
   capabilities: Capabilities;
   ai: { mode: 'live' | 'recorded'; liveConfigured: boolean; recordedAvailable: boolean };
+  dependencies?: DependencySummary;
 }
 
 export interface Requirement {

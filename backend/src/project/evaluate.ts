@@ -1,4 +1,4 @@
-import { analyzeProject, TS_VERSION, type AnalysisResult } from '../analysis/analyze.js';
+import { analyzeProject, TS_VERSION, type AnalysisResult, type PackageMount } from '../analysis/analyze.js';
 import { computeHealth, computeImpact } from '../analysis/impact.js';
 import { runBehaviorChecks, type CheckFile } from '../checks/runner.js';
 import { CHECK_ENV, CHECK_ENV_PATH } from '../checks/env.js';
@@ -13,10 +13,11 @@ export interface Evaluation {
   buildStatus: BuildStatus;
 }
 
-export async function evaluate(displayName: string, files: SourceFile[], suite: CheckFile[], workDir: string): Promise<Evaluation> {
+/** `packages`: installed npm packages per package directory (project/deps.ts); empty analyzes without them. */
+export async function evaluate(displayName: string, files: SourceFile[], suite: CheckFile[], workDir: string, packages: PackageMount[] = []): Promise<Evaluation> {
   const checkFiles: CheckFile[] = suite.length ? [...suite, { path: CHECK_ENV_PATH, content: CHECK_ENV, origin: 'sample-suite' }] : [];
-  const analysis = analyzeProject({ displayName, files, checkFiles });
-  const behavior = await runBehaviorChecks({ files, checkFiles, analysis, workDir });
+  const analysis = analyzeProject({ displayName, files, checkFiles, packages });
+  const behavior = await runBehaviorChecks({ files, checkFiles, analysis, workDir, packages });
   const errors = analysis.diagnostics.filter((d) => d.severity === 'error' && !d.coverageLimit).length;
   const compile: Check = {
     id: 'check:compile',

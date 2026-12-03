@@ -6,6 +6,7 @@ import { aiCall } from '../ai/provider.js';
 import { buildContext } from '../ai/context.js';
 import { ApiError, invalid, notFound, stale } from '../errors.js';
 import { moduleOf, reverseReach } from '../analysis/impact.js';
+import { ensureDependencies } from '../project/deps.js';
 import { evaluate, type Evaluation } from '../project/evaluate.js';
 import { classify, normalizePath } from '../project/paths.js';
 import { projectDir, type Projects } from '../project/projects.js';
@@ -158,6 +159,7 @@ export class Builder {
       suggestedChecks: o.suggestedChecks,
       origin: r.origin,
     }));
+    this.projects.meta(id); // the project may have been removed while the model was answering
     for (const o of options) await writeJson(path.join(optionsDir(id), `${o.optionId}.json`), { option: o, createdAt: nowIso() } satisfies StoredOption);
     return {
       revision: s.revision,
@@ -283,6 +285,7 @@ export class Builder {
       preview, option, baseFingerprint: s.sourceFingerprint, candidateFiles: result.candidate, tests: result.tests,
       candidateNodes: result.ev.analysis.nodes, candidateEdges: result.ev.analysis.edges,
     };
+    this.projects.meta(id); // the project may have been removed while the candidate was built
     await writeJson(path.join(proposalsDir(id), `${proposalId}.json`), stored2);
     return preview;
   }
@@ -304,7 +307,8 @@ export class Builder {
     });
     const changed = gen.edits.map((e) => normalizePath(e.path));
     activity.push({ stage: 'generate', status: 'completed', summary: `Model produced ${gen.edits.length} file edit(s) and ${tests.length} test file(s).`, fileRef: changed[0] });
-    const ev = await evaluate(s.displayName, candidate, [...suite, ...tests], workDir);
+    const deps = await ensureDependencies(candidate);
+    const ev = await evaluate(s.displayName, candidate, [...suite, ...tests], workDir, deps.roots);
     const key = (d: Diagnostic) => `${d.rule}|${d.span?.path ?? ''}|${d.message}`;
     const baseKeys = new Set(s.diagnostics.map(key));
     const newErrors = ev.diagnostics.filter((d) => d.severity === 'error' && !d.coverageLimit && d.rule !== 'behavior-check-failed' && !baseKeys.has(key(d)));

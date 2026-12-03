@@ -17,7 +17,7 @@ export function ToneTag({ tone, text }: { tone: Tone; text: ReactNode }) {
 
 export function OriginTag({ origin }: { origin: Origin | undefined }) {
   if (origin !== 'recorded') return null;
-  return <Tag size="sm" variant="warning" text="Recorded example" />;
+  return <span className="cg-recorded-tag">Recorded example</span>;
 }
 
 export const statusTone = (s: string): Tone => (s === 'passed' || s === 'done' || s === 'completed' ? 'success' : s === 'failed' ? 'danger' : s === 'skipped' ? 'neutral' : 'info');

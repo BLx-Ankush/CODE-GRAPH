@@ -42,6 +42,10 @@ function Banner() {
   const connection = useStore((s) => s.connection);
   const checkConnection = useStore((s) => s.checkConnection);
   const useExamples = useStore((s) => s.useExamples);
+  const snap = useStore((s) => s.snapshot);
+  const refresh = useStore((s) => s.refresh);
+  const reanalyzing = useStore((s) => s.jobs.refresh?.status === 'running');
+  const deps = snap?.dependencies;
   if (client.kind === 'live' && connection.status === 'offline')
     return (
       <div className="cg-banner tone-danger" role="alert" data-testid="offline-banner">
@@ -51,6 +55,17 @@ function Banner() {
         </button>
         <button type="button" className="cg-linkish" onClick={useExamples}>
           Try example
+        </button>
+      </div>
+    );
+  // An imported revision analyzed without its npm packages reports errors the real project may not have.
+  if (client.kind === 'live' && snap?.projectKind === 'imported' && (!deps || deps.status === 'failed' || deps.status === 'partial'))
+    return (
+      <div className="cg-banner tone-warning" role="note" data-testid="deps-banner">
+        <strong>{deps ? 'Some npm packages could not be installed.' : `${snap.revision} was analyzed without the project's npm packages.`}</strong>
+        <span>{deps ? deps.message : 'Findings that involve packages, such as implicit any, failed narrowing or missing globals, may not exist in the real project.'}</span>
+        <button type="button" className="cg-linkish" disabled={reanalyzing} onClick={() => void refresh(null, { reanalyze: true })} data-testid="reanalyze-deps">
+          {reanalyzing ? 'Re-analyzing…' : deps ? 'Retry' : 'Re-analyze with packages'}
         </button>
       </div>
     );

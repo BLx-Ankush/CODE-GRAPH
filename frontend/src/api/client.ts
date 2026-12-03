@@ -56,6 +56,8 @@ export interface ApiClient {
   readonly baseUrl: string;
   health(signal?: AbortSignal): Promise<Health>;
   listProjects(): Promise<{ projects: ProjectSummary[] }>;
+  /** Deletes CodeGraph's data for an imported project. The user's own folder is never touched. */
+  removeProject(projectId: string): Promise<void>;
   importProject(body: ImportBody, onProgress?: (p: TransferProgress) => void): Promise<Snapshot>;
   snapshot(projectId: string): Promise<Snapshot>;
   status(projectId: string): Promise<ProjectStatus>;
@@ -184,6 +186,9 @@ export class LiveClient implements ApiClient {
   }
   listProjects() {
     return this.request<{ projects: ProjectSummary[] }>('GET', '/projects');
+  }
+  async removeProject(projectId: string) {
+    await this.request<null>('DELETE', `/projects/${encodeURIComponent(projectId)}`);
   }
   importProject(body: ImportBody, onProgress?: (p: TransferProgress) => void) {
     return this.upload<Snapshot>('/projects/import', body, onProgress);

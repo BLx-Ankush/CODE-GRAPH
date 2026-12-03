@@ -10,7 +10,8 @@ import { withRequestLog, type RequestEvent } from '@/api/logging';
 import type { AskResponse, Health, HistoryResponse, OptionsResponse, PredictionPath, PredictionResult, ProjectSummary } from '@/api/routes';
 import type { BuilderOption, Diagnostic, Preview, Snapshot, Span } from '@/api/types';
 import { computeConflicts, type ConflictInfo } from '@/graph/conflicts';
-import type { Scope } from '@/graph/layout';
+import { folderFor, scopeKey, type EdgeMode, type Scope } from '@/graph/layout';
+import { forgetLayout, useLayout } from './positions';
 import { buildIndex, featureOf, functionOf, labelOf, moduleForPath, moduleOf, narrowestNodeAt, spanText, type GraphIndex } from '@/graph/model';
 import { classifyPrompt, GOALS, hostCandidates, promptSignals, topicOf, wantsRepair, type Topic } from './prompt';
 
@@ -20,6 +21,7 @@ export type ChatIntent = 'explore' | 'build';
 export type PatchView = 'current' | 'proposed' | 'candidate';
 export type JobKind = 'connect' | 'import' | 'open' | 'refresh' | 'reset' | 'ask' | 'options' | 'preview' | 'apply' | 'predict' | 'history' | 'requirement' | 'discard';
 export type TerminalTab = 'terminal' | 'output' | 'problems' | 'tests';
+export type LegendFocus = 'direct' | 'contains' | 'affected' | 'suspected' | 'failed' | 'unchecked';
 
 export interface JobState {
   kind: JobKind;
@@ -114,7 +116,11 @@ interface State {
   scope: Scope;
   selection: { nodeId: string | null; issueId: string | null };
   source: SourceView | null;
-  showNeighbors: boolean;
+  edgeMode: EdgeMode;
+  /** Extra batches revealed per level (progressive disclosure). */
+  reveal: Record<string, number>;
+  /** Legend category the canvas is focused on (diagnostics popover). */
+  legendFocus: LegendFocus | null;
   impact: { nodeId: string; diagnosticIds: string[] } | null;
   conflictTarget: string | null;
   interaction: InteractionMode;
@@ -149,9 +155,12 @@ interface Actions {
   useLive(): void;
   restartExamples(): void;
   openProject(projectId: string): Promise<void>;
+  /** Removes an imported project from the service: `gone` when it had already been removed elsewhere. */
+  removeProject(projectId: string): Promise<{ status: 'removed' | 'gone' } | { status: 'failed'; message: string }>;
   importFolder(picked: PickedFolder | null): Promise<void>;
   importExample(): Promise<void>;
-  refresh(picked?: PickedFolder | null): Promise<void>;
+  /** `reanalyze`: an imported project is re-analyzed from the backend's managed copy (no folder upload), e.g. to pick up its npm packages. */
+  refresh(picked?: PickedFolder | null, opts?: { reanalyze?: boolean }): Promise<void>;
   resetSample(): Promise<void>;
   closeProject(): void;
   selectNode(nodeId: string, opts?: { openSource?: boolean }): void;
@@ -163,7 +172,12 @@ interface Actions {
   openSpan(span: Span, origin: SourceView['origin'], nodeId?: string | null): void;
   openFile(path: string): void;
   closeSource(): void;
-  toggleNeighbors(): void;
+  setEdgeMode(mode: EdgeMode): void;
+  revealMore(viewKey: string): void;
+  drillFolder(featureId: string, folder: string): void;
+  setLegendFocus(focus: LegendFocus | null): void;
+  newConversation(): void;
+  stopActive(): void;
   openConflict(nodeId: string | null): void;
   traceConflict(nodeId: string): void;
   clearTrace(): void;
@@ -215,6 +229,7 @@ let buildSeq = 1;
 const reqSeq: Partial<Record<JobKind, number>> = {};
 const aborts: Partial<Record<JobKind, AbortController>> = {};
 const lineKinds = new Map<number, JobKind>();
+let initStarted = false;
 
 const STEPS: StepId[] = ['understand', 'context', 'plan', 'affected', 'generate', 'files', 'validate', 'prepare', 'graph', 'integrate'];
 export const STEP_TEXT: Record<StepId, string> = {
@@ -250,6 +265,8 @@ function levelFor(idx: GraphIndex, nodeId: string): Scope {
   if (n.kind === 'feature') return { level: 'application' };
   const mod = moduleOf(idx, nodeId);
   if (n.kind === 'module') {
+    const group = folderFor(idx, nodeId);
+    if (group) return { level: 'feature', featureId: group.featureId, folder: group.folder };
     const f = featureOf(idx, nodeId);
     return f ? { level: 'feature', featureId: f } : { level: 'application' };
   }
@@ -358,6 +375,8 @@ export const useStore = create<Store>()((set, get) => {
       if (impact && !impact.diagnosticIds.some((id) => idx.diagById.has(id))) impact = null;
     } else impact = null;
 
+    // Switch the position store first, so the canvas never commits this project's layout under another project's key.
+    if (!sameProject) useLayout.getState().load(next.projectId);
     const active = build();
     set({
       snapshot: next,
@@ -388,8 +407,14 @@ export const useStore = create<Store>()((set, get) => {
     if (reason === 'apply' && active) {
       patchBuild(active.id, (b) => ({ applied: b.applied ? { ...b.applied, clearedIssue, findingsAfter: next.diagnostics.length, buildAfter: next.buildStatus } : null }));
     }
-    if (!sameProject) aborts.ask?.abort();
-    camera(!sameProject ? 'fit' : 'restore', selection.nodeId ?? undefined);
+    if (!sameProject) {
+      aborts.ask?.abort();
+      set({ reveal: {}, edgeMode: 'architecture', legendFocus: null });
+      camera('fit');
+    } else if (scopeKey(scope) !== scopeKey(s.scope)) {
+      // Reanalysis moved the view (a cleared issue returns focus to its module): that is navigation.
+      camera('fit');
+    }
     if (get().historyOpen && revisionChanged) void get().openHistory();
   };
 
@@ -425,7 +450,20 @@ export const useStore = create<Store>()((set, get) => {
     const s = get();
     const snap = s.snapshot;
     if (!snap || !s.idx) return;
-    aborts.options?.abort();
+    // The same request again (a second click, or the popover and the chat both asking) reuses the open build.
+    const same = s.builds.find(
+      (b) => b.intent === body.intent && b.moduleId === body.moduleId && b.issueId === body.issueId && b.baseRevision === snap.revision && ['planning', 'choosing', 'generating', 'review', 'applying'].includes(b.status) && (body.intent === 'repair' || b.brief === body.brief),
+    );
+    if (same) {
+      set({ activeBuild: same.id, buildPanelCollapsed: false, patchView: same.preview ? 'candidate' : same.options.length ? 'proposed' : 'current' });
+      return;
+    }
+    // A different build replaces one still waiting for options; that one is marked stopped, not left running.
+    const waiting = s.builds.find((b) => b.status === 'planning');
+    if (waiting) {
+      aborts.options?.abort();
+      patchBuild(waiting.id, (b) => ({ status: 'failed', error: { code: 'CANCELLED', message: 'Stopped before options arrived: a newer build request replaced it.' }, steps: b.steps.map((x) => (x.status === 'running' ? { ...x, status: 'skipped' } : x)) }));
+    }
     const ctrl = (aborts.options = new AbortController());
     const fresh = bind('options');
     const id = buildSeq++;
@@ -452,8 +490,6 @@ export const useStore = create<Store>()((set, get) => {
     step(id, 'understand', 'done', `${body.intent === 'repair' ? 'Repair' : 'New connected module'} in ${labelOf(s.idx, body.moduleId)}${issue ? ` for "${issue.message}"` : ''}: "${body.brief}"`);
     step(id, 'context', 'running', `POST /options with revision ${snap.revision}, host ${labelOf(s.idx, body.moduleId)}${issue ? ` and issue ${issue.id}` : ''}`);
     step(id, 'plan', 'running');
-    if (s.scope.level !== 'module' || s.scope.moduleId !== body.moduleId) set({ scope: { level: 'module', moduleId: body.moduleId } });
-    camera('fit');
     job('options', { status: 'running', stage: body.intent === 'repair' ? 'Builder is comparing repairs…' : 'Builder is planning the connected module…', message: undefined });
     try {
       const res = await s.client.options(snap.projectId, { revision: snap.revision, ...body }, ctrl.signal);
@@ -466,8 +502,12 @@ export const useStore = create<Store>()((set, get) => {
       patchBuild(id, { options: res.options, context: ctx ?? null, meta: { origin: res.origin, recordedBrief: res.recordedBrief, fallbackReason: res.fallbackReason }, selectedOptionId: res.options[0]?.optionId ?? null, status: 'choosing' });
       set({ patchView: res.options.length ? 'proposed' : 'current' });
       job('options', null);
-      camera('fit');
     } catch (err) {
+      if (err instanceof ApiError && err.isAbort) {
+        // Stopped by the user (or replaced): the card says so instead of spinning forever.
+        patchBuild(id, (b) => (b.status === 'planning' ? { status: 'failed', error: { code: 'CANCELLED', message: 'Stopped before options arrived.' }, steps: b.steps.map((x) => (x.status === 'running' ? { ...x, status: 'skipped' as const } : x)) } : {}));
+        return job('options', null);
+      }
       if (!fresh()) return;
       if (await handleError(err)) return job('options', null);
       const info = errorInfo(err);
@@ -526,7 +566,9 @@ export const useStore = create<Store>()((set, get) => {
     scope: { level: 'application' },
     selection: { nodeId: null, issueId: null },
     source: null,
-    showNeighbors: false,
+    edgeMode: 'architecture',
+    reveal: {},
+    legendFocus: null,
     impact: null,
     conflictTarget: null,
     interaction: 'auto',
@@ -554,6 +596,9 @@ export const useStore = create<Store>()((set, get) => {
     aiOpen: true,
 
     async init() {
+      // React StrictMode runs mount effects twice in development; connect once.
+      if (initStarted) return;
+      initStarted = true;
       await get().checkConnection();
     },
 
@@ -611,6 +656,28 @@ export const useStore = create<Store>()((set, get) => {
       }
     },
 
+    async removeProject(projectId) {
+      const { client } = get();
+      const drop = () => {
+        forgetLayout(projectId);
+        set((s) => ({ recent: s.recent.filter((p) => p.projectId !== projectId) }));
+      };
+      try {
+        await client.removeProject(projectId);
+        if (get().client === client) drop();
+        return { status: 'removed' };
+      } catch (err) {
+        if (get().client !== client) return { status: 'failed', message: errorInfo(err).message };
+        // Already removed on the service (another tab, or a restart that finished an earlier removal).
+        if (err instanceof ApiError && err.status === 404) {
+          drop();
+          return { status: 'gone' };
+        }
+        if (err instanceof ApiError && err.isNetwork) set({ connection: { status: 'offline', health: null, message: err.message } });
+        return { status: 'failed', message: errorInfo(err).message };
+      }
+    },
+
     async importFolder(picked) {
       if (!picked) return;
       const { client } = get();
@@ -618,7 +685,7 @@ export const useStore = create<Store>()((set, get) => {
       job('import', { status: 'running', stage: `Reading ${picked.files.length} TypeScript and config files from ${picked.rootName}…`, progress: undefined, message: undefined });
       try {
         const snap = await client.importProject({ displayName: picked.rootName, files: picked.files, stripRootFolder: true }, (p) => {
-          job('import', { progress: p, stage: p.phase === 'transfer' ? `Transferring ${picked.rootName}` : `Analyzing ${picked.rootName} with the TypeScript compiler…` });
+          job('import', { progress: p, stage: p.phase === 'transfer' ? `Transferring ${picked.rootName}` : `Installing the npm packages ${picked.rootName} declares (only the first time), then analyzing it with the TypeScript compiler…` });
         });
         if (!fresh()) return;
         setSnapshot(snap, 'import');
@@ -636,13 +703,13 @@ export const useStore = create<Store>()((set, get) => {
       await get().importFolder({ rootName: 'notes-app', files: [], seen: 0, skipped: 0, bytes: 0 });
     },
 
-    async refresh(picked) {
+    async refresh(picked, opts) {
       const s = get();
       const snap = s.snapshot;
       if (!snap) return;
-      if (snap.projectKind === 'imported' && !picked) return;
+      if (snap.projectKind === 'imported' && !picked && !opts?.reanalyze) return;
       const fresh = bind('refresh');
-      job('refresh', { status: 'running', stage: picked ? `Re-analyzing ${picked.rootName}…` : 'Re-analyzing the working copy…', progress: undefined, message: undefined });
+      job('refresh', { status: 'running', stage: picked ? `Re-analyzing ${picked.rootName}…` : opts?.reanalyze ? "Installing the project's npm packages if needed, then re-analyzing…" : 'Re-analyzing the working copy…', progress: undefined, message: undefined });
       try {
         const res = await s.client.refresh(snap.projectId, picked ? { revision: snap.revision, files: picked.files, stripRootFolder: true } : { revision: snap.revision }, (p) =>
           job('refresh', { progress: p, stage: p.phase === 'transfer' ? 'Transferring the reselected folder' : 'Analyzing the reselected folder…' }),
@@ -739,12 +806,10 @@ export const useStore = create<Store>()((set, get) => {
       const from = scopeNode(s.scope);
       let to: Scope | null = null;
       if (s.scope.level === 'function') to = { level: 'module', moduleId: s.scope.moduleId };
-      else if (s.scope.level === 'module') {
-        const f = featureOf(idx, s.scope.moduleId);
-        to = f ? { level: 'feature', featureId: f } : { level: 'application' };
-      } else if (s.scope.level === 'feature') to = { level: 'application' };
+      else if (s.scope.level === 'module') to = levelFor(idx, s.scope.moduleId);
+      else if (s.scope.level === 'feature') to = s.scope.folder ? { level: 'feature', featureId: s.scope.featureId } : { level: 'application' };
       if (!to) return;
-      set({ scope: to, selection: { nodeId: from, issueId: null }, impact: null, announce: `Back to ${labelOf(idx, scopeNode(to))}` });
+      set({ scope: to, selection: { nodeId: from === 'app' ? null : from, issueId: null }, impact: null, edgeMode: s.edgeMode === 'impact' ? 'architecture' : s.edgeMode, announce: `Back to ${to.level === 'feature' && to.folder ? to.folder : labelOf(idx, scopeNode(to))}` });
       camera('restore', from);
     },
 
@@ -801,9 +866,32 @@ export const useStore = create<Store>()((set, get) => {
       set({ source: null });
     },
 
-    toggleNeighbors() {
-      set((s) => ({ showNeighbors: !s.showNeighbors }));
+    setEdgeMode(mode) {
+      set({ edgeMode: mode });
+    },
+
+    revealMore(viewKey) {
+      set((s) => ({ reveal: { ...s.reveal, [viewKey]: (s.reveal[viewKey] ?? 0) + 1 } }));
+    },
+
+    drillFolder(featureId, folder) {
+      set({ scope: { level: 'feature', featureId, folder }, conflictTarget: null, announce: `Opened folder ${folder}` });
       camera('fit');
+    },
+
+    setLegendFocus(focus) {
+      set({ legendFocus: focus });
+    },
+
+    newConversation() {
+      aborts.ask?.abort();
+      const s = get();
+      const keep = s.builds.filter((b) => b.id === s.activeBuild && !['integrated', 'rejected', 'failed'].includes(b.status));
+      set({ messages: keep.map((b) => ({ id: msgSeq++, role: 'assistant' as const, kind: 'build' as const, buildId: b.id })), contextOverride: undefined });
+    },
+
+    stopActive() {
+      for (const k of ['ask', 'options', 'preview'] as JobKind[]) aborts[k]?.abort();
     },
 
     openConflict(nodeId) {
@@ -816,17 +904,17 @@ export const useStore = create<Store>()((set, get) => {
       const c = conflicts.get(nodeId);
       if (!idx || !c) return;
       const ds = c.kind === 'affected' ? c.affectedBy : c.diagnostics;
-      set({ impact: { nodeId, diagnosticIds: ds.map((d) => d.id) }, conflictTarget: null, showNeighbors: true });
+      set({ impact: { nodeId, diagnosticIds: ds.map((d) => d.id) }, conflictTarget: null, edgeMode: 'impact' });
       const holder = ds[0]?.moduleId;
       const n = idx.byId.get(nodeId);
       if (n?.kind === 'application' || n?.kind === 'feature') set({ scope: { level: 'application' } });
-      else if (holder) set({ scope: { level: 'module', moduleId: holder } });
+      else if (holder && idx.byId.has(holder)) set({ scope: levelFor(idx, holder) });
       set({ terminalOpen: true, terminalTab: 'problems' });
       camera('fit');
     },
 
     clearTrace() {
-      set({ impact: null });
+      set((s) => ({ impact: null, edgeMode: s.edgeMode === 'impact' ? 'architecture' : s.edgeMode }));
     },
 
     investigateRootCause(nodeId) {
@@ -929,7 +1017,6 @@ export const useStore = create<Store>()((set, get) => {
       if (!b) return;
       patchBuild(b.id, { selectedOptionId: optionId });
       set({ patchView: 'proposed' });
-      camera('fit');
     },
 
     async previewOption(optionId) {
@@ -962,8 +1049,12 @@ export const useStore = create<Store>()((set, get) => {
         patchBuild(b.id, { preview: p, status: 'review' });
         set({ patchView: hold ? 'proposed' : 'candidate', terminalOpen: true, terminalTab: 'tests' });
         job('preview', null);
-        camera('fit');
       } catch (err) {
+        if (err instanceof ApiError && err.isAbort) {
+          step(b.id, 'generate', 'skipped', 'Stopped before the candidate was generated.');
+          patchBuild(b.id, { error: { code: 'CANCELLED', message: 'Validation stopped. Choose an option to try again.' }, status: 'choosing' });
+          return job('preview', null);
+        }
         if (!fresh()) return;
         if (await handleError(err)) return job('preview', null);
         const info = errorInfo(err);
@@ -999,9 +1090,8 @@ export const useStore = create<Store>()((set, get) => {
         predicted: [],
         prediction: null,
       };
-      set((t) => ({ builds: [...t.builds, session], activeBuild: id, patchView: 'candidate', scope: { level: 'module', moduleId: 'module:src/products/products.ts' }, terminalOpen: true, terminalTab: 'tests' }));
+      set((t) => ({ builds: [...t.builds, session], activeBuild: id, patchView: 'candidate', terminalOpen: true, terminalTab: 'tests' }));
       addMessage({ role: 'assistant', kind: 'build', buildId: id });
-      camera('fit');
     },
 
     setPredicted(ids) {
@@ -1023,7 +1113,6 @@ export const useStore = create<Store>()((set, get) => {
         patchBuild(b.id, { prediction: res });
         set({ learningTrace: res.paths, patchView: 'candidate' });
         job('predict', null);
-        camera('fit');
       } catch (err) {
         if (!fresh()) return;
         if (await handleError(err)) return job('predict', null);
@@ -1076,7 +1165,6 @@ export const useStore = create<Store>()((set, get) => {
         step(b.id, 'integrate', 'skipped', 'Rejected: the proposal was discarded and nothing was written.');
       }
       set({ patchView: 'current', reviewOpen: false, learningTrace: null });
-      camera('fit');
     },
 
     closeBuild() {
@@ -1088,7 +1176,6 @@ export const useStore = create<Store>()((set, get) => {
       set({ activeBuild: null, patchView: 'current', learningTrace: null, reviewOpen: false });
       job('options', null);
       job('preview', null);
-      camera('fit');
     },
 
     setPatchView(view) {
@@ -1097,7 +1184,6 @@ export const useStore = create<Store>()((set, get) => {
       if (view === 'candidate' && !b?.preview) return;
       if (view === 'candidate' && b?.preview?.prediction && !b.prediction && get().interaction === 'guided') return;
       set({ patchView: view });
-      camera('fit');
     },
 
     setReviewOpen(open) {
@@ -1207,7 +1293,6 @@ export const useStore = create<Store>()((set, get) => {
     traceLearningPath(on) {
       const b = build();
       set({ learningTrace: on ? (b?.prediction?.paths ?? null) : null, patchView: on ? get().patchView : 'current' });
-      camera('fit');
     },
   };
 });

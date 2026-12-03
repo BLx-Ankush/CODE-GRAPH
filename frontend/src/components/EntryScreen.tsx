@@ -1,4 +1,8 @@
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { Button, Callout, Card } from '@openuidev/react-ui';
+import { Loader2, Trash2 } from 'lucide-react';
+import type { ProjectSummary } from '@/api/routes';
+import { cls } from '@/lib/motion';
 import { useStore } from '@/state/store';
 import { JobStatus } from './JobStatus';
 import { Tag } from '@openuidev/react-ui';
@@ -68,11 +72,150 @@ export function ConnectionStatus() {
   );
 }
 
+/** When an import was made, so two imports of the same folder can be told apart. */
+function importedAt(iso: string) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+/**
+ * The projects the service holds. Imported ones can be removed: the confirmation opens under the row,
+ * and removing deletes only CodeGraph's copy and history, never the folder the project was read from.
+ */
+function RecentProjects({ disabled }: { disabled: boolean }) {
+  const recent = useStore((s) => s.recent);
+  const openProject = useStore((s) => s.openProject);
+  const removeProject = useStore((s) => s.removeProject);
+  const [confirm, setConfirm] = useState<{ id: string; removing: boolean; error?: string } | null>(null);
+  const [status, setStatus] = useState('');
+  const listRef = useRef<HTMLUListElement>(null);
+
+  // Focus moves after React has re-rendered the list (the confirmation mounts, or a row disappears).
+  const focusLater = (find: (list: HTMLUListElement) => HTMLElement | null | undefined) =>
+    requestAnimationFrame(() => {
+      const list = listRef.current;
+      if (list) find(list)?.focus();
+    });
+  const trashOf = (list: HTMLUListElement, id: string) => list.querySelector<HTMLElement>(`[data-testid="remove-project"][data-project="${CSS.escape(id)}"]`);
+
+  const ask = (p: ProjectSummary) => {
+    setStatus('');
+    setConfirm({ id: p.projectId, removing: false });
+    focusLater((list) => list.querySelector<HTMLElement>('[data-testid="cancel-remove"]'));
+  };
+  const cancel = (id: string) => {
+    setConfirm(null);
+    focusLater((list) => trashOf(list, id));
+  };
+  const remove = async (p: ProjectSummary, index: number) => {
+    setConfirm({ id: p.projectId, removing: true });
+    const r = await removeProject(p.projectId);
+    if (r.status === 'failed') {
+      setConfirm({ id: p.projectId, removing: false, error: r.message });
+      return;
+    }
+    setConfirm(null);
+    setStatus(
+      r.status === 'removed'
+        ? `Removed ${p.displayName}. CodeGraph deleted its copy, revisions and proposals; your folder was not changed.`
+        : `${p.displayName} had already been removed from the service.`,
+    );
+    // The next project moves into the removed row's place; keyboard focus stays at that position.
+    focusLater((list) => {
+      const rows = list.querySelectorAll<HTMLElement>('.cg-row');
+      return rows[Math.min(index, rows.length - 1)];
+    });
+  };
+
+  return (
+    <Card variant="sunk" className="cg-recent">
+      <h2 className="cg-section__title">Projects on this service</h2>
+      <ul className="cg-list" ref={listRef}>
+        {recent.map((p, i) => {
+          const imported = p.projectKind !== 'sample';
+          const asking = confirm?.id === p.projectId ? confirm : null;
+          const when = imported ? importedAt(p.createdAt) : '';
+          return (
+            <li key={p.projectId} className={cls('cg-recent__item', asking && 'is-confirming')} data-testid="recent-project" data-project={p.projectId}>
+              <div className="cg-recent__line">
+                <button type="button" className="cg-row" onClick={() => void openProject(p.projectId)} disabled={disabled || !!asking?.removing}>
+                  <span className="cg-row__title">{p.displayName}</span>
+                  <span className="cg-muted">
+                    {imported ? 'Imported' : 'Sample'} · {p.activeRevision ?? 'no revision'}
+                    {when && ` · ${when}`}
+                  </span>
+                </button>
+                {imported && (
+                  <button
+                    type="button"
+                    className={cls('cg-icon-btn is-danger', asking && 'is-on')}
+                    onClick={() => (asking ? cancel(p.projectId) : ask(p))}
+                    disabled={disabled || !!confirm?.removing}
+                    aria-label={`Remove ${p.displayName}`}
+                    aria-expanded={!!asking}
+                    aria-controls={asking ? `remove-${p.projectId}` : undefined}
+                    title="Remove from CodeGraph"
+                    data-testid="remove-project"
+                    data-project={p.projectId}
+                  >
+                    <Trash2 size={15} aria-hidden />
+                  </button>
+                )}
+              </div>
+              {asking && (
+                <div
+                  id={`remove-${p.projectId}`}
+                  className="cg-recent__confirm"
+                  role="group"
+                  aria-label={`Remove ${p.displayName}`}
+                  onKeyDown={(e: KeyboardEvent) => {
+                    if (e.key === 'Escape' && !asking.removing) {
+                      e.stopPropagation();
+                      cancel(p.projectId);
+                    }
+                  }}
+                >
+                  <p className="cg-recent__ask">
+                    Delete CodeGraph's copy of <strong>{p.displayName}</strong> with its revisions, AI proposals and checks? The folder you imported it from is not changed.
+                  </p>
+                  {asking.error && (
+                    <p className="cg-recent__error" role="alert" data-testid="remove-error">
+                      {asking.error}
+                    </p>
+                  )}
+                  <div className="cg-recent__buttons">
+                    <button type="button" className="cg-btn is-quiet" onClick={() => cancel(p.projectId)} disabled={asking.removing} data-testid="cancel-remove">
+                      Cancel
+                    </button>
+                    <button type="button" className="cg-btn is-danger" onClick={() => void remove(p, i)} disabled={disabled || asking.removing} data-testid="confirm-remove">
+                      {asking.removing ? (
+                        <>
+                          <Loader2 size={13} className="cg-spin" aria-hidden /> Removing…
+                        </>
+                      ) : (
+                        'Remove'
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="cg-recent__status" role="status" data-testid="remove-status">
+        {status}
+      </p>
+    </Card>
+  );
+}
+
 export function EntryScreen() {
   const client = useStore((s) => s.client);
   const connection = useStore((s) => s.connection);
   const recent = useStore((s) => s.recent);
   const importJob = useStore((s) => s.jobs.import);
+  const openJob = useStore((s) => s.jobs.open);
   const importFolder = useStore((s) => s.importFolder);
   const importExample = useStore((s) => s.importExample);
   const openProject = useStore((s) => s.openProject);
@@ -128,25 +271,9 @@ export function EntryScreen() {
           />
         )}
 
-        {!example && recent.length > 0 && (
-          <Card variant="sunk" className="cg-recent">
-            <h2 className="cg-section__title">Projects on this service</h2>
-            <ul className="cg-list" data-rove-group>
-              {recent.map((p) => (
-                <li key={p.projectId}>
-                  <button type="button" className="cg-row" onClick={() => void openProject(p.projectId)} disabled={offline}>
-                    <span className="cg-row__title">{p.displayName}</span>
-                    <span className="cg-muted">
-                      {p.projectKind === 'sample' ? 'Sample' : 'Imported'} · {p.activeRevision ?? 'no revision'}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
+        {!example && recent.length > 0 && <RecentProjects disabled={offline || busy || openJob?.status === 'running'} />}
         <p className="cg-muted cg-small">
-          Folder import keeps <code>.ts</code>, <code>.tsx</code>, <code>.mts</code>, <code>.cts</code>, <code>tsconfig*.json</code>, <code>package.json</code> and <code>codegraph.json</code>, and skips <code>node_modules</code>, <code>dist</code>, <code>build</code>, <code>.git</code>, <code>coverage</code> and <code>brain</code>. Limit: 500 files or 10 MiB.
+          Folder import keeps <code>.ts</code>, <code>.tsx</code>, <code>.mts</code>, <code>.cts</code>, <code>tsconfig*.json</code>, <code>package.json</code> and <code>codegraph.json</code>, plus JavaScript (<code>.js</code>, <code>.jsx</code>, <code>.mjs</code>, <code>.cjs</code>) except minified files, files over 512 KB and anything in <code>public</code>, <code>static</code> or <code>vendor</code>. It skips <code>node_modules</code>, <code>dist</code>, <code>build</code>, <code>out</code>, <code>.git</code>, <code>coverage</code>, <code>brain</code> and framework caches such as <code>.next</code> and <code>.wrangler</code>. Limit: 500 files or 10 MiB.
         </p>
       </div>
     </main>

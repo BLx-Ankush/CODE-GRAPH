@@ -26,7 +26,9 @@ export async function buildApp(): Promise<{ app: FastifyInstance; projects: Proj
   const projects = new Projects();
   await projects.init();
   const app = Fastify({ bodyLimit: 16 * 1024 * 1024, logger: false });
-  await app.register(cors, { origin: true });
+  // DELETE must be listed: @fastify/cors allows only GET, HEAD and POST by default, so browsers would block
+  // removing a project or discarding a proposal at the preflight.
+  await app.register(cors, { origin: true, methods: ['GET', 'HEAD', 'POST', 'DELETE'] });
 
   app.setErrorHandler((err: any, _req, reply) => {
     if (err instanceof ApiError) return reply.status(err.status).send({ code: err.code, message: err.message, revision: err.revision, ...err.extra });
@@ -48,7 +50,12 @@ export async function buildApp(): Promise<{ app: FastifyInstance; projects: Proj
     };
   });
 
-  app.get('/api/v1/projects', async () => ({ projects: projects.list() }));
+  app.get('/api/v1/projects', async () => ({ projects: await projects.list() }));
+
+  app.delete<{ Params: { id: string } }>('/api/v1/projects/:id', async (req, reply) => {
+    await projects.remove(req.params.id);
+    return reply.status(204).send();
+  });
 
   app.post('/api/v1/projects/import', async (req, reply) => {
     const b = parse(importSchema, req.body);

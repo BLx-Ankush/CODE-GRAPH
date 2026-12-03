@@ -7,6 +7,7 @@ import { hasRecordingsSync } from '../ai/recordings.js';
 import type { CheckFile } from '../checks/runner.js';
 import type { HistoryEntry, ProjectKind, Requirement, RevisionRecord, Snapshot, SourceFile } from '../types.js';
 import { fingerprint, nowIso, randomId, readJson, readTree, renameRetry, withLock, writeJson, writeTree, writeFileAtomic } from '../util.js';
+import { dependencyKey, ensureDependencies } from './deps.js';
 import { evaluate } from './evaluate.js';
 import { classify, filterInput } from './paths.js';
 
@@ -72,6 +73,10 @@ export class Projects {
 
   async init() {
     await fs.mkdir(path.join(config.dataDir, 'projects'), { recursive: true });
+    // Leftovers of removals that could not finish (for example a file locked on Windows).
+    for (const d of await fs.readdir(path.join(config.dataDir, 'tmp')).catch(() => [] as string[])) {
+      if (d.startsWith('removed-')) await fs.rm(path.join(config.dataDir, 'tmp', d), { recursive: true, force: true }).catch(() => undefined);
+    }
     for (const id of await fs.readdir(path.join(config.dataDir, 'projects'))) {
       const meta = await readJson<ProjectMeta>(path.join(pDir(id), 'project.json'));
       if (!meta) continue;
@@ -92,8 +97,37 @@ export class Projects {
     if (!this.metas.has(SAMPLE_ID)) await this.resetSample(true);
   }
 
-  list() {
-    return [...this.metas.values()].map((m) => ({ ...m, activeRevision: this.cache.get(m.projectId)?.revision ?? null }));
+  /** Projects with their active revision; snapshots that are not loaded yet are read from their manifest. */
+  async list() {
+    return Promise.all([...this.metas.values()].map(async (m) => ({ ...m, activeRevision: this.cache.get(m.projectId)?.revision ?? (await this.manifest(m.projectId)).activeRevision })));
+  }
+
+  /**
+   * Removes an imported project and everything CodeGraph keeps for it: revisions, the managed copy,
+   * options, proposals, receipts and generated checks. The user's own folder is never touched, and
+   * the shared npm install cache stays (other projects may use it). The bundled sample can only be reset.
+   */
+  async remove(id: string): Promise<void> {
+    if (this.meta(id).projectKind === 'sample') throw new ApiError(409, 'SAMPLE_PROJECT', 'The bundled Shop sample cannot be removed. Use Reset exercise to restore it.', null);
+    await withLock(id, async () => {
+      const meta = this.meta(id); // a second removal that waited for the lock gets 404
+      const snap = this.cache.get(id);
+      // Hidden first, so requests that arrive meanwhile get 404 instead of reading a folder that is moving.
+      this.metas.delete(id);
+      this.cache.delete(id);
+      // Moved aside in one step, so a half-deleted folder can never be loaded as a project after a restart.
+      const trash = path.join(config.dataDir, 'tmp', `removed-${id}-${Date.now()}`);
+      try {
+        await fs.mkdir(path.dirname(trash), { recursive: true });
+        await renameRetry(pDir(id), trash);
+      } catch (e: any) {
+        // Nothing was moved or deleted: the project stays as it was.
+        this.metas.set(id, meta);
+        if (snap) this.cache.set(id, snap);
+        throw new ApiError(409, 'PROJECT_BUSY', `CodeGraph could not remove ${meta.displayName}: ${e?.code ?? 'error'} while moving its data folder. Close programs that use files in ${pDir(id)} and try again.`, null);
+      }
+      await fs.rm(trash, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined);
+    });
   }
 
   meta(id: string): ProjectMeta {
@@ -190,9 +224,12 @@ export class Projects {
     if (!opts.force && prev && prev.sourceFingerprint === fp) return prev;
     const rev = `r${m.counter + 1}`;
     const tmpDir = path.join(config.dataDir, 'tmp', `${id}-${rev}-${Date.now()}`);
-    const ev = await evaluate(meta.displayName, files, await this.suite(id), tmpDir);
+    // The project's npm packages are installed (or reused) first, so the analysis sees what the real project sees.
+    const deps = await ensureDependencies(files);
+    const ev = await evaluate(meta.displayName, files, await this.suite(id), tmpDir, deps.roots);
     fs.rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
-    const coverage = { ...ev.analysis.coverage };
+    const coverage = { ...ev.analysis.coverage, notes: [...ev.analysis.coverage.notes, ...deps.notes], reasons: [...ev.analysis.coverage.reasons, ...deps.reasons] };
+    if (deps.reasons.length) coverage.status = 'partial';
     if (opts.skipped?.length) {
       const by = (r: string) => opts.skipped!.filter((s) => s.reason === r).length;
       coverage.notes = [...coverage.notes, `Skipped ${opts.skipped.length} file(s): ${by('excluded')} in excluded folders, ${by('secret')} secret-like, ${by('unsupported')} unsupported types.`];
@@ -218,6 +255,7 @@ export class Projects {
       coverage,
       capabilities: { analyze: true, navigate: true, explore: false, suggest: false, preview: false, apply: true, reset: false, createModule: false },
       ai: { mode: config.ai.mode, liveConfigured: false, recordedAvailable: false },
+      dependencies: deps.summary,
     };
     const prevRecord = prev ? await this.record(id, prev.revision) : null;
     const changed = prev ? diffPaths(prev.files, files) : [];
@@ -256,6 +294,24 @@ export class Projects {
     return snapshot;
   }
 
+  /**
+   * True when analyzing these files with the npm packages they declare would differ from `cur`:
+   * the snapshot predates installs, the dependency lists changed, or a failed install now succeeds.
+   */
+  private async dependenciesImproved(cur: Snapshot, files: SourceFile[]): Promise<boolean> {
+    const want = dependencyKey(files);
+    if (!want.includes('=')) return false;
+    const have = cur.dependencies;
+    if (!have || have.key !== want) return true;
+    if (have.status !== 'failed' && have.status !== 'partial') return false;
+    const now = await ensureDependencies(files);
+    return now.roots.length > have.roots.length;
+  }
+
+  private publishReanalysis(id: string, files: SourceFile[]) {
+    return this.publish(id, files, { kind: 'observed-edit', summary: "No source changes; re-analyzed with the project's npm dependencies installed", changedPaths: [], changedModules: [], checks: [] }, { force: true });
+  }
+
   private publishObservedEdit(id: string, files: SourceFile[]) {
     return this.publish(id, files, { kind: 'observed-edit', summary: 'Observed source edit outside Builder', changedPaths: [], changedModules: [], checks: [] });
   }
@@ -280,14 +336,18 @@ export class Projects {
       if (revision !== cur.revision) throw stale(`You are viewing ${revision} but the active revision is ${cur.revision}. Reload the snapshot.`, cur.revision);
       let files: SourceFile[];
       let skipped: { path: string; reason: string }[] | undefined;
-      if (meta.projectKind === 'imported') {
-        if (!input) throw new ApiError(400, 'INVALID_IMPORT', 'Refreshing an imported project requires the complete reselected file set.', cur.revision);
+      if (meta.projectKind === 'imported' && input) {
         ({ files, skipped } = filterInput(input, stripRootFolder));
       } else {
+        // Without a reselected folder an imported project is re-analyzed from CodeGraph's managed copy,
+        // for example to pick up its npm packages; the user's own folder is never read from here.
         files = await this.workingSources(id);
       }
-      if (fingerprint(files) === cur.sourceFingerprint) return { snapshot: cur, changed: false };
-      if (meta.projectKind === 'imported') await this.replaceWorking(id, files);
+      if (fingerprint(files) === cur.sourceFingerprint) {
+        if (!(await this.dependenciesImproved(cur, files))) return { snapshot: cur, changed: false };
+        return { snapshot: await this.publishReanalysis(id, files), changed: true };
+      }
+      if (meta.projectKind === 'imported' && input) await this.replaceWorking(id, files);
       const snapshot = await this.publish(id, files, { kind: 'observed-edit', summary: meta.projectKind === 'imported' ? 'Re-imported folder with changed sources' : 'Observed source edit outside Builder', changedPaths: [], changedModules: [], checks: [] }, { skipped });
       return { snapshot, changed: true };
     });
@@ -337,6 +397,10 @@ export class Projects {
     if (fingerprint(files) !== cur.sourceFingerprint) {
       const s = await withLock(id, () => this.publishObservedEdit(id, files));
       throw stale('The source changed outside Builder. The analysis was refreshed; review a fresh preview.', s.revision);
+    }
+    if (await this.dependenciesImproved(cur, files)) {
+      const s = await withLock(id, () => this.publishReanalysis(id, files));
+      throw stale(`${s.revision} re-analyzed the project with its npm dependencies installed, so its findings changed. Review them and start again from ${s.revision}.`, s.revision);
     }
     return { snapshot: cur, files };
   }

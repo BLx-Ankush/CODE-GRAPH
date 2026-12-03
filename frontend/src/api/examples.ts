@@ -118,6 +118,12 @@ export class ExampleClient implements ApiClient {
     };
   }
 
+  async removeProject(projectId: string): Promise<void> {
+    await delay(this.latencyMs / 3);
+    if (projectId === 'shop') throw new ApiError(409, { code: 'SAMPLE_PROJECT', message: 'The bundled Shop sample cannot be removed. Use Reset exercise to restore it (example data).', revision: null });
+    if (!this.projects.delete(projectId)) throw new ApiError(404, { code: 'NOT_FOUND', message: `Unknown project ${projectId} (example data)`, revision: null });
+  }
+
   /** The recordings contain one import (notes-app). Whatever was selected, that recording is what comes back. */
   async importProject(_body: ImportBody, onProgress?: (p: TransferProgress) => void): Promise<Snapshot> {
     const ex = await loadExample<Snapshot>('import-partial-coverage-with-error');

@@ -25,7 +25,8 @@ function Lines({ items, empty }: { items: Sourced[]; empty: string }) {
 
 const TITLE = { direct: 'Conflict detected', contains: 'Conflict inside', affected: 'Potentially affected' } as const;
 
-export function ConflictDetailsPopover({ containerRef }: { containerRef: RefObject<HTMLDivElement | null> }) {
+/** `anchor` changes whenever node positions change (a drag), so the panel follows its node. */
+export function ConflictDetailsPopover({ containerRef, anchor }: { containerRef: RefObject<HTMLDivElement | null>; anchor?: unknown }) {
   const target = useStore((s) => s.conflictTarget);
   const idx = useStore((s) => s.idx);
   const conflicts = useStore((s) => s.conflicts);
@@ -53,7 +54,8 @@ export function ConflictDetailsPopover({ containerRef }: { containerRef: RefObje
     const top = Math.min(Math.max(8, r.top - box.top - 8), Math.max(8, box.height - h - 8));
     setPos({ left, top, side });
   };
-  useLayoutEffect(place, [target, ex]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(place, [target, ex, anchor]);
   useOnViewportChange({ onChange: place });
   useEffect(() => {
     if (!target) return;

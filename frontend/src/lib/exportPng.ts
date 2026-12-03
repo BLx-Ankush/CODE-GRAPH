@@ -17,12 +17,12 @@ export interface ExportMeta {
 }
 
 const LEGEND: { text: string; fill: string; stroke: string; dash?: boolean }[] = [
-  { text: '? Detected here', fill: '#3b1517', stroke: '#ef4444' },
-  { text: '? Potentially affected', fill: '#0b0f14', stroke: '#f59e0b', dash: true },
-  { text: 'Checks passed', fill: '#0f2a1b', stroke: '#22c55e' },
-  { text: 'Unchecked', fill: '#111821', stroke: '#33445a' },
-  { text: 'Proposed new', fill: '#0f2a1b', stroke: '#22c55e', dash: true },
-  { text: 'Modified', fill: '#151a33', stroke: '#818cf8' },
+  { text: '? Detected here', fill: '#231a1e', stroke: '#e15c65' },
+  { text: '? Potentially affected', fill: '#0c0e12', stroke: '#e5b567', dash: true },
+  { text: 'Checks passed', fill: '#142019', stroke: '#4ade80' },
+  { text: 'Unchecked', fill: '#13161b', stroke: '#3d424b' },
+  { text: 'Proposed new', fill: '#142019', stroke: '#4ade80', dash: true },
+  { text: 'Modified', fill: '#1c1a28', stroke: '#a396db' },
 ];
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -55,7 +55,7 @@ export async function exportGraphPng(viewportEl: HTMLElement, nodes: Node[], met
   const graphH = Math.round(Math.min(Math.max(bounds.height * 1.25 + 120, 560), 1800));
   const vp = getViewportForBounds(bounds, graphW, graphH, 0.4, 1.6, 0.08);
   const graphUrl = await toPng(viewportEl, {
-    backgroundColor: '#0b0f14',
+    backgroundColor: '#0c0e12',
     width: graphW,
     height: graphH,
     pixelRatio: 1,
@@ -78,33 +78,33 @@ export async function exportGraphPng(viewportEl: HTMLElement, nodes: Node[], met
   canvas.height = height * scale;
   const ctx = canvas.getContext('2d')!;
   ctx.scale(scale, scale);
-  ctx.fillStyle = '#0b0f14';
+  ctx.fillStyle = '#0c0e12';
   ctx.fillRect(0, 0, width, height);
 
-  ctx.fillStyle = '#e6edf5';
+  ctx.fillStyle = '#e4e8ef';
   ctx.font = '600 24px system-ui, sans-serif';
   ctx.fillText(`${meta.project} · ${meta.scope}`, pad, 42);
   ctx.font = '15px system-ui, sans-serif';
-  ctx.fillStyle = '#8b9bae';
+  ctx.fillStyle = '#9299a5';
   ctx.fillText(`Revision ${meta.revision} · ${meta.dataSource} · exported ${new Date().toLocaleString()}`, pad, 70);
   const badge = `${meta.view} view`;
   ctx.font = '600 15px system-ui, sans-serif';
   const bw = ctx.measureText(badge).width + 24;
   const bx = width - pad - bw;
-  ctx.fillStyle = meta.view === 'Current' ? '#17212d' : '#151a33';
-  ctx.strokeStyle = meta.view === 'Current' ? '#60a5fa' : '#818cf8';
+  ctx.fillStyle = meta.view === 'Current' ? '#191d24' : '#1c1a28';
+  ctx.strokeStyle = meta.view === 'Current' ? '#83a6d3' : '#a396db';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.roundRect(bx, 24, bw, 30, 6);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = meta.view === 'Current' ? '#bfdbfe' : '#c7d2fe';
+  ctx.fillStyle = meta.view === 'Current' ? '#b4c8e3' : '#c9c1ee';
   ctx.fillText(badge, bx + 12, 44);
   ctx.font = '13px system-ui, sans-serif';
-  ctx.fillStyle = '#8b9bae';
+  ctx.fillStyle = '#9299a5';
   const note = meta.viewNote;
   ctx.fillText(note, width - pad - ctx.measureText(note).width, 76);
-  ctx.strokeStyle = '#263342';
+  ctx.strokeStyle = '#30343c';
   ctx.beginPath();
   ctx.moveTo(pad, headerH - 12);
   ctx.lineTo(width - pad, headerH - 12);
@@ -114,7 +114,7 @@ export async function exportGraphPng(viewportEl: HTMLElement, nodes: Node[], met
 
   let y = headerH + graphH + 28;
   ctx.font = '600 13px system-ui, sans-serif';
-  ctx.fillStyle = '#e6edf5';
+  ctx.fillStyle = '#e4e8ef';
   ctx.fillText('Legend', pad, y);
   let x = pad + 64;
   ctx.font = '13px system-ui, sans-serif';
@@ -128,20 +128,20 @@ export async function exportGraphPng(viewportEl: HTMLElement, nodes: Node[], met
     ctx.fill();
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = '#c9d4e0';
+    ctx.fillStyle = '#c8ced8';
     ctx.fillText(item.text, x + 30, y);
     x += 30 + ctx.measureText(item.text).width + 26;
   }
   y += 24;
-  ctx.fillStyle = '#8b9bae';
+  ctx.fillStyle = '#9299a5';
   ctx.fillText('Arrows point from caller or importer to its dependency. Markers come from backend diagnostics and checks.', pad + 64, y);
   if (diagLines.length) {
     y += 30;
     ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillStyle = '#f87171';
+    ctx.fillStyle = '#ef9da2';
     ctx.fillText('Selected issue', pad, y);
     ctx.font = '15px system-ui, sans-serif';
-    ctx.fillStyle = '#e6edf5';
+    ctx.fillStyle = '#e4e8ef';
     diagLines.forEach((line, i) => ctx.fillText(line, pad + 130, y + i * 22));
   }
   return { dataUrl: canvas.toDataURL('image/png'), width: width * scale, height: height * scale };

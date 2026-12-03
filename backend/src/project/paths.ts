@@ -3,9 +3,14 @@ import { ApiError } from '../errors.js';
 import { config } from '../config.js';
 import type { SourceFile } from '../types.js';
 
-const EXCLUDED_DIRS = new Set(['node_modules', 'dist', 'build', 'out', '.git', '.svn', '.hg', 'coverage', 'brain', '.next', '.turbo', '.cache', '__checks__', '.vscode', '.idea']);
+const EXCLUDED_DIRS = new Set(['node_modules', 'dist', 'build', 'out', '.git', '.svn', '.hg', 'coverage', 'brain', '.next', '.turbo', '.cache', '__checks__', '.vscode', '.idea', '.wrangler', '.vercel', '.netlify', '.svelte-kit']);
+/** Static or vendored script folders: copied as-is by bundlers, not part of the module graph. */
+const STATIC_DIRS = new Set(['public', 'static', 'vendor']);
 const SECRET = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|pfx)|id_rsa.*|\.npmrc)$/i;
 const ACCEPTED = /\.(ts|tsx|mts|cts)$/i;
+/** JavaScript sources are mapped (modules, functions, imports, calls) but only type-checked when the project opts in. */
+const SCRIPT = /\.(js|jsx|mjs|cjs)$/i;
+const MAX_SCRIPT_BYTES = 512 * 1024;
 const CONFIG = /(^|\/)(tsconfig[^/]*\.json|package\.json|codegraph\.json)$/i;
 
 export function normalizePath(raw: string): string {
@@ -24,6 +29,7 @@ export function classify(p: string): 'accept' | 'excluded' | 'secret' | 'unsuppo
   const parts = p.split('/');
   if (parts.slice(0, -1).some((d) => EXCLUDED_DIRS.has(d))) return 'excluded';
   if (SECRET.test(p)) return 'secret';
+  if (SCRIPT.test(p)) return /\.min\.[cm]?js$/i.test(p) || parts.slice(0, -1).some((d) => STATIC_DIRS.has(d)) ? 'excluded' : 'accept';
   if (ACCEPTED.test(p) || CONFIG.test(p)) return 'accept';
   return 'unsupported';
 }
@@ -53,6 +59,11 @@ export function filterInput(input: { path: string; content: string }[], stripRoo
       skipped.push({ path: e.path, reason: c });
       continue;
     }
+    // A very large script is almost always a generated bundle.
+    if (SCRIPT.test(e.path) && Buffer.byteLength(e.content, 'utf8') > MAX_SCRIPT_BYTES) {
+      skipped.push({ path: e.path, reason: 'excluded' });
+      continue;
+    }
     bytes += Buffer.byteLength(e.content, 'utf8');
     files.push(e);
   }
@@ -69,5 +80,8 @@ function stripCommonRoot(entries: SourceFile[]): SourceFile[] {
   return entries.map((e) => ({ ...e, path: e.path.slice(root.length + 1) }));
 }
 
-export const isTestPath = (p: string) => /(^|\/)(__tests__|tests?|e2e)\//.test(p) || /\.(test|spec)\.[cm]?tsx?$/.test(p);
-export const isSourcePath = (p: string) => ACCEPTED.test(p);
+export const isTestPath = (p: string) => /(^|\/)(__tests__|tests?|e2e)\//.test(p) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(p);
+export const isSourcePath = (p: string) => ACCEPTED.test(p) || SCRIPT.test(p);
+export const isScriptPath = (p: string) => SCRIPT.test(p);
+/** Build and tool configuration (vite.config.js, vitest.config.ts, tailwind.config.js, ...): compiled, not mapped. */
+export const isToolingConfig = (p: string) => /(^|\/)[\w-]+(\.[\w-]+)*\.config\.[cm]?[jt]s$/.test(p) || /(^|\/)\.(eslintrc|prettierrc|babelrc)\.[cm]?js$/.test(p);

@@ -30,34 +30,37 @@ export interface ConflictInfo {
 
 const RANK: Record<ConflictKind, number> = { direct: 3, contains: 2, affected: 1 };
 
-function ancestors(idx: GraphIndex, id: string): GraphNode[] {
-  const out: GraphNode[] = [];
-  let cur = idx.byId.get(id);
-  const seen = new Set<string>();
-  while (cur?.parentId && !seen.has(cur.parentId)) {
-    seen.add(cur.parentId);
-    const p = idx.byId.get(cur.parentId);
-    if (!p) break;
-    out.push(p);
-    cur = p;
-  }
-  return out;
+interface Acc {
+  kind: ConflictKind | null;
+  severity: 'error' | 'warning' | null;
+  suspected: boolean;
+  own: Set<Diagnostic>;
+  diagnostics: Set<Diagnostic>;
+  affectedBy: Set<Diagnostic>;
+  coverage: Set<Diagnostic>;
 }
 
-function empty(): ConflictInfo {
-  return { kind: null, severity: null, suspected: false, own: [], diagnostics: [], affectedBy: [], coverage: [], checks: [], validation: 'unchecked' };
+/** Ancestor ids, nearest first, cached per node (diagnostics share ancestors). */
+function ancestorCache(idx: GraphIndex) {
+  const cache = new Map<string, string[]>();
+  const get = (id: string): string[] => {
+    const hit = cache.get(id);
+    if (hit) return hit;
+    const n = idx.byId.get(id);
+    const out = n?.parentId && idx.byId.has(n.parentId) ? [n.parentId, ...get(n.parentId)] : [];
+    cache.set(id, out);
+    return out;
+  };
+  return get;
 }
 
 /** Behavior checks covering a node: its own scope, its module's, or (for features and the app) any descendant module's. */
-function checksFor(idx: GraphIndex, n: GraphNode, all: Check[]): Check[] {
-  const checks = all.filter((c) => c.kind === 'behavior');
-  if (n.kind === 'application') return checks;
-  if (n.kind === 'feature') {
-    const mods = new Set(idx.modules.filter((m) => ancestorOfKind(idx, m.id, 'feature') === n.id).map((m) => m.id));
-    return checks.filter((c) => c.nodeIds.some((id) => mods.has(id)));
-  }
+function checksFor(idx: GraphIndex, n: GraphNode, behavior: Check[], featureOfModule: Map<string, string | null>): Check[] {
+  if (!behavior.length) return [];
+  if (n.kind === 'application') return behavior;
+  if (n.kind === 'feature') return behavior.filter((c) => c.nodeIds.some((id) => featureOfModule.get(id) === n.id));
   const mod = n.kind === 'module' ? n.id : ancestorOfKind(idx, n.id, 'module');
-  return checks.filter((c) => c.nodeIds.includes(n.id) || (mod !== null && c.nodeIds.includes(mod)));
+  return behavior.filter((c) => c.nodeIds.includes(n.id) || (mod !== null && c.nodeIds.includes(mod)));
 }
 
 function validationOf(checks: Check[]): Validation {
@@ -68,52 +71,65 @@ function validationOf(checks: Check[]): Validation {
 }
 
 export function computeConflicts(idx: GraphIndex, diagnostics: Diagnostic[] = idx.snap.diagnostics, checks: Check[] = idx.snap.checks): Map<string, ConflictInfo> {
-  const map = new Map<string, ConflictInfo>();
+  const acc = new Map<string, Acc>();
   const at = (id: string) => {
-    let v = map.get(id);
-    if (!v) map.set(id, (v = empty()));
+    let v = acc.get(id);
+    if (!v) acc.set(id, (v = { kind: null, severity: null, suspected: false, own: new Set(), diagnostics: new Set(), affectedBy: new Set(), coverage: new Set() }));
     return v;
   };
   const mark = (id: string, kind: ConflictKind, d: Diagnostic) => {
     const v = at(id);
-    if (kind === 'affected') {
-      if (!v.affectedBy.includes(d)) v.affectedBy.push(d);
-    } else {
-      if (kind === 'direct' && !v.own.includes(d)) v.own.push(d);
-      if (!v.diagnostics.includes(d)) v.diagnostics.push(d);
+    if (kind === 'affected') v.affectedBy.add(d);
+    else {
+      if (kind === 'direct') v.own.add(d);
+      v.diagnostics.add(d);
       if (d.severity === 'error') v.severity = 'error';
       else if (!v.severity) v.severity = 'warning';
       if (d.causeStatus !== 'confirmed') v.suspected = true;
     }
     if (!v.kind || RANK[kind] > RANK[v.kind]) v.kind = kind;
   };
+  const up = ancestorCache(idx);
   // A candidate's finding can sit in a file the committed graph does not have yet; it is keyed by its own id.
   const holderOf = (d: Diagnostic) => (d.nodeId && idx.byId.has(d.nodeId) ? d.nodeId : d.moduleId && idx.byId.has(d.moduleId) ? d.moduleId : (d.moduleId ?? d.nodeId ?? 'app'));
 
   for (const d of diagnostics) {
     const holder = holderOf(d);
+    const chain = idx.byId.has(holder) ? up(holder) : [];
     if (d.coverageLimit) {
-      for (const id of [holder, ...ancestors(idx, holder).map((a) => a.id)]) {
-        const v = at(id);
-        if (!v.coverage.includes(d)) v.coverage.push(d);
-      }
+      at(holder).coverage.add(d);
+      for (const a of chain) at(a).coverage.add(d);
       continue;
     }
     mark(holder, 'direct', d);
-    for (const a of ancestors(idx, holder)) mark(a.id, 'contains', d);
+    for (const a of chain) mark(a, 'contains', d);
     for (const id of d.affectedNodeIds) {
       if (!idx.byId.has(id)) continue;
       mark(id, 'affected', d);
-      for (const a of ancestors(idx, id)) mark(a.id, 'affected', d);
+      for (const a of up(id)) mark(a, 'affected', d);
     }
   }
-  for (const n of idx.snap.nodes) {
-    if (n.kind === 'statement') continue;
-    const v = at(n.id);
-    v.checks = checksFor(idx, n, checks);
-    v.validation = validationOf(v.checks);
-  }
-  return map;
+
+  const behavior = checks.filter((c) => c.kind === 'behavior');
+  const featureOfModule = new Map(idx.modules.map((m) => [m.id, ancestorOfKind(idx, m.id, 'feature')]));
+  const out = new Map<string, ConflictInfo>();
+  const finish = (id: string, a: Acc | undefined, n?: GraphNode) => {
+    const cs = n ? checksFor(idx, n, behavior, featureOfModule) : [];
+    out.set(id, {
+      kind: a?.kind ?? null,
+      severity: a?.severity ?? null,
+      suspected: a?.suspected ?? false,
+      own: a ? [...a.own] : [],
+      diagnostics: a ? [...a.diagnostics] : [],
+      affectedBy: a ? [...a.affectedBy] : [],
+      coverage: a ? [...a.coverage] : [],
+      checks: cs,
+      validation: n ? validationOf(cs) : 'unchecked',
+    });
+  };
+  for (const n of idx.snap.nodes) if (n.kind !== 'statement' || acc.has(n.id)) finish(n.id, acc.get(n.id), n.kind === 'statement' ? undefined : n);
+  for (const [id, a] of acc) if (!out.has(id)) finish(id, a);
+  return out;
 }
 
 /** Short text for the indicator's accessible name and tooltip. */

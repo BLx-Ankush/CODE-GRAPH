@@ -1,10 +1,161 @@
+// Project header: identity on the left, one compact status control, actions on
+// the right. Build failures and partial coverage stay visible in the status
+// control itself; everything secondary (publish time, checks, coverage
+// reasons, data source, model access) lives in its details popover.
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Database, Download, FolderSync, History, LogOut, Menu, PanelRight, Play, RotateCcw } from 'lucide-react';
+import { ChevronDown, Database, Download, FolderSync, History, LogOut, Menu, PanelRight, Play, RotateCcw, X } from 'lucide-react';
 import { ExampleClient } from '@/api/examples';
+import type { DependencySummary } from '@/api/types';
 import { useStore } from '@/state/store';
 import { cls } from '@/lib/motion';
 import { useFolderPicker } from '../FolderPicker';
 import { canvasBridge } from './ArchitectureCanvas';
+import { StatusDot } from './ui';
+
+/** Closes on outside click and Escape; returns focus to the trigger on Escape. */
+function useDismiss(open: boolean, close: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    // Capture phase: the canvas pane (d3-zoom) stops mousedown from bubbling.
+    const off = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && close();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      ref.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    };
+    window.addEventListener('pointerdown', off, true);
+    window.addEventListener('keydown', esc, true);
+    return () => {
+      window.removeEventListener('pointerdown', off, true);
+      window.removeEventListener('keydown', esc, true);
+    };
+  }, [open, close]);
+  return ref;
+}
+
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+function packagesText(d: DependencySummary): string {
+  const total = d.roots.reduce((n, r) => n + r.packages, 0);
+  const where = d.roots.length > 1 ? ` (${d.roots.map((r) => r.dir || 'root').join(', ')})` : '';
+  if (d.status === 'installed') return `${plural(total, 'npm package')} installed for analysis and checks${where}`;
+  if (d.status === 'cached') return `${plural(total, 'npm package')} from the install cache${where}`;
+  if (d.status === 'none') return 'No npm dependencies declared';
+  if (d.status === 'disabled') return 'Not installed: dependency installation is off on the server';
+  return d.message ?? 'npm packages could not be installed';
+}
+
+function StatusDetails() {
+  const snap = useStore((s) => s.snapshot)!;
+  const client = useStore((s) => s.client);
+  const setTerminal = useStore((s) => s.setTerminal);
+  const [open, setOpen] = useState(false);
+  const close = useRef(() => setOpen(false)).current;
+  const ref = useDismiss(open, close);
+  const failedBuild = snap.buildStatus === 'failed';
+  const partialBuild = snap.buildStatus === 'partial';
+  const partialCoverage = snap.coverage.status === 'partial';
+  const ds = snap.diagnostics;
+  const errors = ds.filter((d) => !d.coverageLimit && d.severity === 'error').length;
+  const warnings = ds.filter((d) => !d.coverageLimit && d.severity === 'warning').length;
+  const notes = ds.filter((d) => d.coverageLimit).length;
+  const compile = snap.checks.find((c) => c.kind === 'compile');
+  const behavior = snap.checks.filter((c) => c.kind === 'behavior');
+  const passed = behavior.filter((c) => c.status === 'passed').length;
+  const failed = snap.checks.filter((c) => c.status === 'failed').length;
+  const ai = snap.ai.liveConfigured ? 'Live model configured' : snap.ai.recordedAvailable ? 'Off · recorded examples available' : 'Off · no model access';
+  const reasons = snap.coverage.reasons;
+  return (
+    <div className="cg-status" ref={ref}>
+      <button type="button" className={cls('cg-status__btn', open && 'is-open')} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)} title="Analysis status and details" data-testid="status-details">
+        <span className="cg-status__rev" data-testid="revision">
+          {snap.revision}
+        </span>
+        <span className={cls('cg-status__item', failedBuild ? 'is-danger' : partialBuild ? 'is-warning' : 'is-ok')} data-testid="build-status-pill">
+          <StatusDot tone={failedBuild ? 'danger' : partialBuild ? 'warning' : 'success'} />
+          {failedBuild ? 'Build failed' : partialBuild ? 'Build partial' : 'Build passed'}
+        </span>
+        {partialCoverage && (
+          <span className="cg-status__item is-warning" title={reasons.join('\n')} data-testid="coverage-status">
+            <StatusDot tone="warning" />
+            Coverage partial
+          </span>
+        )}
+        <ChevronDown size={13} className="cg-status__chev" aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="cg-status__pop" role="dialog" aria-label="Analysis status" data-testid="status-popover">
+          <header>
+            <strong>
+              {snap.displayName} · {snap.revision}
+            </strong>
+            <button type="button" className="cg-icon-btn" aria-label="Close" onClick={close}>
+              <X size={14} />
+            </button>
+          </header>
+          <dl>
+            <dt>Published</dt>
+            <dd>{new Date(snap.publishedAt).toLocaleString()}</dd>
+            <dt>Build</dt>
+            <dd className={cls(failedBuild && 'is-danger', partialBuild && 'is-warning')}>
+              {failedBuild ? 'Failed' : partialBuild ? 'Partial' : 'Passed'}
+              {compile ? ` · ${compile.name}: ${compile.detail ?? compile.status}` : ''}
+              {behavior.length ? ` · ${passed}/${behavior.length} behavior checks passed` : ''}
+              {failed && !compile ? ` · ${plural(failed, 'check')} failed` : ''}
+            </dd>
+            <dt>Findings</dt>
+            <dd>
+              {plural(errors, 'error')}, {plural(warnings, 'warning')}
+              {notes ? `, ${plural(notes, 'coverage note')}` : ''}
+              {ds.length > 0 && (
+                <button
+                  type="button"
+                  className="cg-linkish"
+                  onClick={() => {
+                    setTerminal({ terminalOpen: true, terminalTab: 'problems' });
+                    close();
+                  }}
+                  data-testid="status-open-problems"
+                >
+                  Open Problems
+                </button>
+              )}
+            </dd>
+            <dt>Coverage</dt>
+            <dd className={cls(partialCoverage && 'is-warning')}>
+              {partialCoverage ? 'Partial: parts of the project could not be analyzed' : 'Complete for the analyzed scope'}
+              {reasons.length > 0 && (
+                <ul>
+                  {reasons.slice(0, 4).map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                  {reasons.length > 4 && <li className="cg-muted">{reasons.length - 4} more in Output</li>}
+                </ul>
+              )}
+            </dd>
+            <dt>Source</dt>
+            <dd>
+              {client.kind === 'example' ? 'Example data · recorded backend responses' : 'Live analysis service'} · {snap.projectKind === 'imported' ? 'imported folder' : 'sample project'} · {plural(snap.files.length, 'file')}
+            </dd>
+            {snap.dependencies && (
+              <>
+                <dt>Packages</dt>
+                <dd className={cls((snap.dependencies.status === 'failed' || snap.dependencies.status === 'partial') && 'is-warning')} data-testid="status-packages">
+                  {packagesText(snap.dependencies)}
+                </dd>
+              </>
+            )}
+            <dt>AI</dt>
+            <dd>{ai}</dd>
+          </dl>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ProjectHeader() {
   const snap = useStore((s) => s.snapshot);
@@ -25,13 +176,8 @@ export function ProjectHeader() {
   const setAiOpen = useStore((s) => s.setAiOpen);
   const picker = useFolderPicker((p) => void refresh(p));
   const [menu, setMenu] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const off = (e: MouseEvent) => !menuRef.current?.contains(e.target as Node) && setMenu(false);
-    window.addEventListener('mousedown', off);
-    return () => window.removeEventListener('mousedown', off);
-  }, [menu]);
+  const closeMenu = useRef(() => setMenu(false)).current;
+  const menuRef = useDismiss(menu, closeMenu);
   if (!snap) return null;
   const imported = snap.projectKind === 'imported';
   const run = () =>
@@ -58,36 +204,19 @@ export function ProjectHeader() {
   return (
     <header className="cg-header" aria-label="Project">
       <button type="button" className={cls('cg-icon-btn cg-header__menu', sidebarOpen && 'is-on')} aria-label={sidebarOpen ? 'Hide file structure' : 'Show file structure'} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)} data-testid="toggle-sidebar">
-        <Menu size={17} />
+        <Menu size={16} />
       </button>
       <span className="cg-brand">CodeGraph</span>
-      <span className="cg-header__project" data-testid="project-name">
+      <span className="cg-header__sep" aria-hidden="true" />
+      <span className="cg-header__project" data-testid="project-name" title={snap.displayName}>
         {snap.displayName}
       </span>
-      <span className="cg-pill" data-testid="revision">
-        {snap.revision}
-      </span>
-      <span className={cls('cg-pill', snap.buildStatus === 'failed' ? 'tone-danger' : snap.buildStatus === 'partial' ? 'tone-warning' : 'tone-success')} data-testid="build-status-pill">
-        {snap.buildStatus === 'failed' ? 'Build failed' : snap.buildStatus === 'partial' ? 'Build partial' : 'Build passed'}
-      </span>
-      {snap.coverage.status === 'partial' && (
-        <span className="cg-pill tone-warning" title={snap.coverage.reasons.join('\n')} data-testid="coverage-status">
-          Coverage partial
-        </span>
-      )}
+      <StatusDetails />
       {client.kind === 'example' && (
         <span className="cg-pill tone-example" data-testid="example-pill" title="Every screen shows recorded backend responses from backend/examples">
           Example data
         </span>
       )}
-      <span className="cg-pill tone-muted" title="Model access as reported by the backend">
-        {snap.ai.liveConfigured ? 'AI live' : snap.ai.recordedAvailable ? 'AI off · recorded' : 'AI off'}
-      </span>
-      <nav className="cg-header__views" aria-label="View">
-        <span className="cg-header__view is-on" aria-current="page">
-          Architecture
-        </span>
-      </nav>
       <div className="cg-header__right">
         {changed && (
           <button type="button" className="cg-pill tone-warning is-button" onClick={() => void refresh()} data-testid="source-changed">
@@ -98,11 +227,8 @@ export function ProjectHeader() {
           {imported ? <FolderSync size={14} /> : <Play size={14} />}
           {imported ? 'Analyze folder' : 'Run analysis'}
         </button>
-        <button type="button" className={cls('cg-icon-btn', aiOpen && 'is-on')} aria-label={aiOpen ? 'Hide AI workspace' : 'Show AI workspace'} aria-pressed={aiOpen} title={aiOpen ? 'Hide AI workspace' : 'Show AI workspace'} onClick={() => setAiOpen(!aiOpen)} data-testid="toggle-ai">
-          <PanelRight size={16} />
-        </button>
         <div className="cg-menu" ref={menuRef}>
-          <button type="button" className="cg-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} data-testid="project-actions">
+          <button type="button" className="cg-btn is-quiet" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} data-testid="project-actions">
             Project <ChevronDown size={14} />
           </button>
           {menu && (
@@ -118,6 +244,9 @@ export function ProjectHeader() {
             </div>
           )}
         </div>
+        <button type="button" className={cls('cg-icon-btn', aiOpen && 'is-on')} aria-label={aiOpen ? 'Hide AI workspace' : 'Show AI workspace'} aria-pressed={aiOpen} title={aiOpen ? 'Hide AI workspace' : 'Show AI workspace'} onClick={() => setAiOpen(!aiOpen)} data-testid="toggle-ai">
+          <PanelRight size={16} />
+        </button>
       </div>
       {picker.input}
     </header>
