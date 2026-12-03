@@ -1,0 +1,104 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/shop/predictions",
+    "body": {
+      "proposalId": "prop-9cddd2424e",
+      "predictedModuleIds": [
+        "module:src/cart/cart.ts",
+        "module:src/products/products.ts"
+      ]
+    }
+  },
+  "status": 200,
+  "response": {
+    "proposalId": "prop-9cddd2424e",
+    "newModuleIds": [
+      "module:src/auth/otp.ts",
+      "module:src/notify/email.ts"
+    ],
+    "actualModuleIds": [
+      "module:src/auth/auth.ts",
+      "module:src/cart/cart.ts",
+      "module:src/payment/payment.ts",
+      "module:src/profile/profile.ts"
+    ],
+    "predictedModuleIds": [
+      "module:src/cart/cart.ts",
+      "module:src/products/products.ts"
+    ],
+    "correct": [
+      "module:src/cart/cart.ts"
+    ],
+    "missed": [
+      "module:src/auth/auth.ts",
+      "module:src/payment/payment.ts",
+      "module:src/profile/profile.ts"
+    ],
+    "extra": [
+      "module:src/products/products.ts"
+    ],
+    "score": 0.2,
+    "paths": [
+      {
+        "moduleId": "module:src/auth/auth.ts",
+        "label": "Authentication",
+        "edges": [
+          {
+            "fromId": "module:src/auth/auth.ts",
+            "toId": "module:src/auth/otp.ts",
+            "kind": "imports"
+          }
+        ]
+      },
+      {
+        "moduleId": "module:src/cart/cart.ts",
+        "label": "Cart",
+        "edges": [
+          {
+            "fromId": "module:src/cart/cart.ts",
+            "toId": "module:src/auth/auth.ts",
+            "kind": "imports"
+          },
+          {
+            "fromId": "module:src/auth/auth.ts",
+            "toId": "module:src/auth/otp.ts",
+            "kind": "imports"
+          }
+        ]
+      },
+      {
+        "moduleId": "module:src/payment/payment.ts",
+        "label": "Payment",
+        "edges": [
+          {
+            "fromId": "module:src/payment/payment.ts",
+            "toId": "module:src/auth/auth.ts",
+            "kind": "imports"
+          },
+          {
+            "fromId": "module:src/auth/auth.ts",
+            "toId": "module:src/auth/otp.ts",
+            "kind": "imports"
+          }
+        ]
+      },
+      {
+        "moduleId": "module:src/profile/profile.ts",
+        "label": "User Profile",
+        "edges": [
+          {
+            "fromId": "module:src/profile/profile.ts",
+            "toId": "module:src/auth/auth.ts",
+            "kind": "imports"
+          },
+          {
+            "fromId": "module:src/auth/auth.ts",
+            "toId": "module:src/auth/otp.ts",
+            "kind": "imports"
+          }
+        ]
+      }
+    ]
+  }
+}

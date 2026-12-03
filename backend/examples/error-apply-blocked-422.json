@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/shop/apply",
+    "body": {
+      "revision": "r1",
+      "proposalId": "prop-a3c530a7b4",
+      "candidateDigest": "a5275ced40591fecd1fc8bc5640a69274ad4085d04d02749a545e5dcf49b5f66",
+      "requestId": "example-blocked"
+    }
+  },
+  "status": 422,
+  "response": {
+    "code": "BLOCKED_APPROVAL",
+    "message": "The candidate cannot be applied: 1 behavior check(s) failed.",
+    "revision": "r1",
+    "blockedReasons": [
+      "1 behavior check(s) failed."
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/import",
+    "body": {
+      "displayName": "bad",
+      "files": [
+        {
+          "path": "../escape.ts",
+          "content": ""
+        }
+      ]
+    }
+  },
+  "status": 400,
+  "response": {
+    "code": "INVALID_IMPORT",
+    "message": "Path escapes the project folder: ../escape.ts",
+    "revision": null
+  }
+}

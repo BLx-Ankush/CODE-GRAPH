@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/projects",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "projects": [
+      {
+        "projectId": "shop",
+        "displayName": "Shop",
+        "projectKind": "sample",
+        "createdAt": "2026-12-03T10:11:27.847Z",
+        "activeRevision": "r5"
+      },
+      {
+        "projectId": "p-52a45402cb",
+        "displayName": "notes-app",
+        "projectKind": "imported",
+        "createdAt": "2026-12-03T10:11:29.925Z",
+        "activeRevision": "r1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,2788 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/shop/reset",
+    "body": {
+      "revision": "r2",
+      "baseline": "healthy"
+    }
+  },
+  "status": 200,
+  "response": {
+    "schemaVersion": 1,
+    "projectId": "shop",
+    "displayName": "Shop",
+    "revision": "r3",
+    "sourceFingerprint": "sha256:4a513fe929fdc6601d5b99f0c5384fa981e53057ca0789068192f2125703a76e",
+    "publishedAt": "2026-12-03T10:11:29.201Z",
+    "projectKind": "sample",
+    "nodes": [
+      {
+        "id": "app",
+        "kind": "application",
+        "label": "Shop",
+        "parentId": null,
+        "span": null
+      },
+      {
+        "id": "feature:Identity",
+        "kind": "feature",
+        "label": "Identity",
+        "parentId": "app",
+        "span": null,
+        "detail": {
+          "description": "Sign-in, sessions and user profiles"
+        }
+      },
+      {
+        "id": "module:src/auth/auth.ts",
+        "kind": "module",
+        "label": "Authentication",
+        "parentId": "feature:Identity",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 1,
+          "endLine": 66
+        },
+        "detail": {
+          "path": "src/auth/auth.ts",
+          "description": "Verifies credentials, issues and validates session tokens.",
+          "contentHash": "5a264d56cc"
+        }
+      },
+      {
+        "id": "fn:src/auth/auth.ts#hashPassword",
+        "kind": "function",
+        "label": "hashPassword",
+        "parentId": "module:src/auth/auth.ts",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 20,
+          "endLine": 24,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function hashPassword(password: string): string",
+          "contentHash": "26aaebc65a"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#hashPassword/0",
+        "kind": "statement",
+        "label": "let h = 7;",
+        "parentId": "fn:src/auth/auth.ts#hashPassword",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 21,
+          "endLine": 21,
+          "startColumn": 3,
+          "endColumn": 13
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#hashPassword/1",
+        "kind": "statement",
+        "label": "for (const ch of password)",
+        "parentId": "fn:src/auth/auth.ts#hashPassword",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 22,
+          "endLine": 22,
+          "startColumn": 3,
+          "endColumn": 78
+        },
+        "detail": {
+          "statementKind": "ForOfStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#hashPassword/1.body.0",
+        "kind": "statement",
+        "label": "h = (h * 31 + ch.charCodeAt(0)) % 1_000_000_007;",
+        "parentId": "stmt:src/auth/auth.ts#hashPassword/1",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 22,
+          "endLine": 22,
+          "startColumn": 30,
+          "endColumn": 78
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#hashPassword/2",
+        "kind": "statement",
+        "label": "return `h${h}`;",
+        "parentId": "fn:src/auth/auth.ts#hashPassword",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 23,
+          "endLine": 23,
+          "startColumn": 3,
+          "endColumn": 18
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "fn:src/auth/auth.ts#findUserByEmail",
+        "kind": "function",
+        "label": "findUserByEmail",
+        "parentId": "module:src/auth/auth.ts",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 26,
+          "endLine": 28,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function findUserByEmail(email: string): User | undefined",
+          "contentHash": "c414a5987b"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#findUserByEmail/0",
+        "kind": "statement",
+        "label": "return users.find((u) => u.email === email.toLowerCase());",
+        "parentId": "fn:src/auth/auth.ts#findUserByEmail",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 27,
+          "endLine": 27,
+          "startColumn": 3,
+          "endColumn": 61
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "fn:src/auth/auth.ts#findUserById",
+        "kind": "function",
+        "label": "findUserById",
+        "parentId": "module:src/auth/auth.ts",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 30,
+          "endLine": 32,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function findUserById(id: string): User | undefined",
+          "contentHash": "8129c6d22f"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#findUserById/0",
+        "kind": "statement",
+        "label": "return users.find((u) => u.id === id);",
+        "parentId": "fn:src/auth/auth.ts#findUserById",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 31,
+          "endLine": 31,
+          "startColumn": 3,
+          "endColumn": 41
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "fn:src/auth/auth.ts#login",
+        "kind": "function",
+        "label": "login",
+        "parentId": "module:src/auth/auth.ts",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 34,
+          "endLine": 43,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function login(email: string, password: string, now = Date.now()): string",
+          "contentHash": "d42b4a1fbc"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#login/0",
+        "kind": "statement",
+        "label": "const user = findUserByEmail(email);",
+        "parentId": "fn:src/auth/auth.ts#login",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 35,
+          "endLine": 35,
+          "startColumn": 3,
+          "endColumn": 39
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#login/1",
+        "kind": "statement",
+        "label": "if (!user || user.passwordHash !== hashPassword(password))",
+        "parentId": "fn:src/auth/auth.ts#login",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 36,
+          "endLine": 38,
+          "startColumn": 3,
+          "endColumn": 4
+        },
+        "detail": {
+          "statementKind": "IfStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#login/1.then.0",
+        "kind": "statement",
+        "label": "throw new AuthError('Invalid email or password');",
+        "parentId": "stmt:src/auth/auth.ts#login/1",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 37,
+          "endLine": 37,
+          "startColumn": 5,
+          "endColumn": 54
+        },
+        "detail": {
+          "statementKind": "ThrowStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#login/2",
+        "kind": "statement",
+        "label": "tokenCounter += 1;",
+        "parentId": "fn:src/auth/auth.ts#login",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 39,
+          "endLine": 39,
+          "startColumn": 3,
+          "endColumn": 21
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#login/3",
+        "kind": "statement",
+        "label": "const token = `t-${user.id}-${tokenCounter}`;",
+        "parentId": "fn:src/auth/auth.ts#login",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 40,
+          "endLine": 40,
+          "startColumn": 3,
+          "endColumn": 48
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#login/4",
+        "kind": "statement",
+        "label": "sessions.set(token, { userId: user.id, expiresAt: now + SESSION_TTL_MS });",
+        "parentId": "fn:src/auth/auth.ts#login",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 41,
+          "endLine": 41,
+          "startColumn": 3,
+          "endColumn": 77
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#login/5",
+        "kind": "statement",
+        "label": "return token;",
+        "parentId": "fn:src/auth/auth.ts#login",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 42,
+          "endLine": 42,
+          "startColumn": 3,
+          "endColumn": 16
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "fn:src/auth/auth.ts#verifySession",
+        "kind": "function",
+        "label": "verifySession",
+        "parentId": "module:src/auth/auth.ts",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 45,
+          "endLine": 53,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function verifySession(token: string, now = Date.now()): string | null",
+          "contentHash": "f8fb00ce57"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#verifySession/0",
+        "kind": "statement",
+        "label": "const session = sessions.get(token);",
+        "parentId": "fn:src/auth/auth.ts#verifySession",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 46,
+          "endLine": 46,
+          "startColumn": 3,
+          "endColumn": 39
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#verifySession/1",
+        "kind": "statement",
+        "label": "if (!session)",
+        "parentId": "fn:src/auth/auth.ts#verifySession",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 47,
+          "endLine": 47,
+          "startColumn": 3,
+          "endColumn": 29
+        },
+        "detail": {
+          "statementKind": "IfStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#verifySession/1.then.0",
+        "kind": "statement",
+        "label": "return null;",
+        "parentId": "stmt:src/auth/auth.ts#verifySession/1",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 47,
+          "endLine": 47,
+          "startColumn": 17,
+          "endColumn": 29
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#verifySession/2",
+        "kind": "statement",
+        "label": "if (session.expiresAt <= now)",
+        "parentId": "fn:src/auth/auth.ts#verifySession",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 48,
+          "endLine": 51,
+          "startColumn": 3,
+          "endColumn": 4
+        },
+        "detail": {
+          "statementKind": "IfStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#verifySession/2.then.0",
+        "kind": "statement",
+        "label": "sessions.delete(token);",
+        "parentId": "stmt:src/auth/auth.ts#verifySession/2",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 49,
+          "endLine": 49,
+          "startColumn": 5,
+          "endColumn": 28
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#verifySession/2.then.1",
+        "kind": "statement",
+        "label": "return null;",
+        "parentId": "stmt:src/auth/auth.ts#verifySession/2",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 50,
+          "endLine": 50,
+          "startColumn": 5,
+          "endColumn": 17
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#verifySession/3",
+        "kind": "statement",
+        "label": "return session.userId;",
+        "parentId": "fn:src/auth/auth.ts#verifySession",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 52,
+          "endLine": 52,
+          "startColumn": 3,
+          "endColumn": 25
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "fn:src/auth/auth.ts#requireUser",
+        "kind": "function",
+        "label": "requireUser",
+        "parentId": "module:src/auth/auth.ts",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 55,
+          "endLine": 61,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function requireUser(token: string, now = Date.now()): User",
+          "contentHash": "6c23d5f130"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#requireUser/0",
+        "kind": "statement",
+        "label": "const userId = verifySession(token, now);",
+        "parentId": "fn:src/auth/auth.ts#requireUser",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 56,
+          "endLine": 56,
+          "startColumn": 3,
+          "endColumn": 44
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#requireUser/1",
+        "kind": "statement",
+        "label": "if (!userId)",
+        "parentId": "fn:src/auth/auth.ts#requireUser",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 57,
+          "endLine": 57,
+          "startColumn": 3,
+          "endColumn": 66
+        },
+        "detail": {
+          "statementKind": "IfStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#requireUser/1.then.0",
+        "kind": "statement",
+        "label": "throw new AuthError('Invalid or expired session');",
+        "parentId": "stmt:src/auth/auth.ts#requireUser/1",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 57,
+          "endLine": 57,
+          "startColumn": 16,
+          "endColumn": 66
+        },
+        "detail": {
+          "statementKind": "ThrowStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#requireUser/2",
+        "kind": "statement",
+        "label": "const user = findUserById(userId);",
+        "parentId": "fn:src/auth/auth.ts#requireUser",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 58,
+          "endLine": 58,
+          "startColumn": 3,
+          "endColumn": 37
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#requireUser/3",
+        "kind": "statement",
+        "label": "if (!user)",
+        "parentId": "fn:src/auth/auth.ts#requireUser",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 59,
+          "endLine": 59,
+          "startColumn": 3,
+          "endColumn": 50
+        },
+        "detail": {
+          "statementKind": "IfStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#requireUser/3.then.0",
+        "kind": "statement",
+        "label": "throw new AuthError('Unknown user');",
+        "parentId": "stmt:src/auth/auth.ts#requireUser/3",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 59,
+          "endLine": 59,
+          "startColumn": 14,
+          "endColumn": 50
+        },
+        "detail": {
+          "statementKind": "ThrowStatement"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#requireUser/4",
+        "kind": "statement",
+        "label": "return user;",
+        "parentId": "fn:src/auth/auth.ts#requireUser",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 60,
+          "endLine": 60,
+          "startColumn": 3,
+          "endColumn": 15
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "fn:src/auth/auth.ts#logout",
+        "kind": "function",
+        "label": "logout",
+        "parentId": "module:src/auth/auth.ts",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 63,
+          "endLine": 65,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function logout(token: string): void",
+          "contentHash": "61c7c61220"
+        }
+      },
+      {
+        "id": "stmt:src/auth/auth.ts#logout/0",
+        "kind": "statement",
+        "label": "sessions.delete(token);",
+        "parentId": "fn:src/auth/auth.ts#logout",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 64,
+          "endLine": 64,
+          "startColumn": 3,
+          "endColumn": 26
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "feature:Checkout",
+        "kind": "feature",
+        "label": "Checkout",
+        "parentId": "app",
+        "span": null,
+        "detail": {
+          "description": "Cart and payment"
+        }
+      },
+      {
+        "id": "module:src/cart/cart.ts",
+        "kind": "module",
+        "label": "Cart",
+        "parentId": "feature:Checkout",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 1,
+          "endLine": 38
+        },
+        "detail": {
+          "path": "src/cart/cart.ts",
+          "description": "Per-user cart lines and totals.",
+          "contentHash": "30bdefe84c"
+        }
+      },
+      {
+        "id": "fn:src/cart/cart.ts#addToCart",
+        "kind": "function",
+        "label": "addToCart",
+        "parentId": "module:src/cart/cart.ts",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 12,
+          "endLine": 23,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function addToCart(token: string, productId: string, quantity: number): CartLine[]",
+          "contentHash": "ef6839e6d0"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#addToCart/0",
+        "kind": "statement",
+        "label": "const user = requireUser(token);",
+        "parentId": "fn:src/cart/cart.ts#addToCart",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 13,
+          "endLine": 13,
+          "startColumn": 3,
+          "endColumn": 35
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#addToCart/1",
+        "kind": "statement",
+        "label": "const product = getProduct(productId);",
+        "parentId": "fn:src/cart/cart.ts#addToCart",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 14,
+          "endLine": 14,
+          "startColumn": 3,
+          "endColumn": 41
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#addToCart/2",
+        "kind": "statement",
+        "label": "if (!product)",
+        "parentId": "fn:src/cart/cart.ts#addToCart",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 15,
+          "endLine": 15,
+          "startColumn": 3,
+          "endColumn": 65
+        },
+        "detail": {
+          "statementKind": "IfStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#addToCart/2.then.0",
+        "kind": "statement",
+        "label": "throw new Error(`Unknown product ${productId}`);",
+        "parentId": "stmt:src/cart/cart.ts#addToCart/2",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 15,
+          "endLine": 15,
+          "startColumn": 17,
+          "endColumn": 65
+        },
+        "detail": {
+          "statementKind": "ThrowStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#addToCart/3",
+        "kind": "statement",
+        "label": "if (quantity <= 0)",
+        "parentId": "fn:src/cart/cart.ts#addToCart",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 16,
+          "endLine": 16,
+          "startColumn": 3,
+          "endColumn": 67
+        },
+        "detail": {
+          "statementKind": "IfStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#addToCart/3.then.0",
+        "kind": "statement",
+        "label": "throw new Error('Quantity must be positive');",
+        "parentId": "stmt:src/cart/cart.ts#addToCart/3",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 16,
+          "endLine": 16,
+          "startColumn": 22,
+          "endColumn": 67
+        },
+        "detail": {
+          "statementKind": "ThrowStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#addToCart/4",
+        "kind": "statement",
+        "label": "const lines = carts.get(user.id) ?? [];",
+        "parentId": "fn:src/cart/cart.ts#addToCart",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 17,
+          "endLine": 17,
+          "startColumn": 3,
+          "endColumn": 42
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#addToCart/5",
+        "kind": "statement",
+        "label": "const existing = lines.find((l) => l.productId === productId);",
+        "parentId": "fn:src/cart/cart.ts#addToCart",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 18,
+          "endLine": 18,
+          "startColumn": 3,
+          "endColumn": 65
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#addToCart/6",
+        "kind": "statement",
+        "label": "if (existing)",
+        "parentId": "fn:src/cart/cart.ts#addToCart",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 19,
+          "endLine": 20,
+          "startColumn": 3,
+          "endColumn": 80
+        },
+        "detail": {
+          "statementKind": "IfStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#addToCart/6.then.0",
+        "kind": "statement",
+        "label": "existing.quantity += quantity;",
+        "parentId": "stmt:src/cart/cart.ts#addToCart/6",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 19,
+          "endLine": 19,
+          "startColumn": 17,
+          "endColumn": 47
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#addToCart/6.else.0",
+        "kind": "statement",
+        "label": "lines.push({ productId, quantity, unitPriceCents: product.priceCents });",
+        "parentId": "stmt:src/cart/cart.ts#addToCart/6",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 20,
+          "endLine": 20,
+          "startColumn": 8,
+          "endColumn": 80
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#addToCart/7",
+        "kind": "statement",
+        "label": "carts.set(user.id, lines);",
+        "parentId": "fn:src/cart/cart.ts#addToCart",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 21,
+          "endLine": 21,
+          "startColumn": 3,
+          "endColumn": 29
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#addToCart/8",
+        "kind": "statement",
+        "label": "return lines.map((l) => ({ ...l }));",
+        "parentId": "fn:src/cart/cart.ts#addToCart",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 22,
+          "endLine": 22,
+          "startColumn": 3,
+          "endColumn": 39
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "fn:src/cart/cart.ts#getCart",
+        "kind": "function",
+        "label": "getCart",
+        "parentId": "module:src/cart/cart.ts",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 25,
+          "endLine": 28,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function getCart(token: string): CartLine[]",
+          "contentHash": "3c5696a249"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#getCart/0",
+        "kind": "statement",
+        "label": "const user = requireUser(token);",
+        "parentId": "fn:src/cart/cart.ts#getCart",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 26,
+          "endLine": 26,
+          "startColumn": 3,
+          "endColumn": 35
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#getCart/1",
+        "kind": "statement",
+        "label": "return (carts.get(user.id) ?? []).map((l) => ({ ...l }));",
+        "parentId": "fn:src/cart/cart.ts#getCart",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 27,
+          "endLine": 27,
+          "startColumn": 3,
+          "endColumn": 60
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "fn:src/cart/cart.ts#cartTotalCents",
+        "kind": "function",
+        "label": "cartTotalCents",
+        "parentId": "module:src/cart/cart.ts",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 30,
+          "endLine": 33,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function cartTotalCents(token: string): number",
+          "contentHash": "a2a4c41439"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#cartTotalCents/0",
+        "kind": "statement",
+        "label": "const lines = getCart(token);",
+        "parentId": "fn:src/cart/cart.ts#cartTotalCents",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 31,
+          "endLine": 31,
+          "startColumn": 3,
+          "endColumn": 32
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#cartTotalCents/1",
+        "kind": "statement",
+        "label": "return lines.reduce((sum, l) => sum + l.unitPriceCents * l.quantity, 0);",
+        "parentId": "fn:src/cart/cart.ts#cartTotalCents",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 32,
+          "endLine": 32,
+          "startColumn": 3,
+          "endColumn": 75
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "fn:src/cart/cart.ts#clearCart",
+        "kind": "function",
+        "label": "clearCart",
+        "parentId": "module:src/cart/cart.ts",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 35,
+          "endLine": 37,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function clearCart(userId: string): void",
+          "contentHash": "4eba6f43de"
+        }
+      },
+      {
+        "id": "stmt:src/cart/cart.ts#clearCart/0",
+        "kind": "statement",
+        "label": "carts.delete(userId);",
+        "parentId": "fn:src/cart/cart.ts#clearCart",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 36,
+          "endLine": 36,
+          "startColumn": 3,
+          "endColumn": 24
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "module:src/payment/payment.ts",
+        "kind": "module",
+        "label": "Payment",
+        "parentId": "feature:Checkout",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 1,
+          "endLine": 27
+        },
+        "detail": {
+          "path": "src/payment/payment.ts",
+          "description": "Charges the cart total and issues receipts.",
+          "contentHash": "630fc1222e"
+        }
+      },
+      {
+        "id": "fn:src/payment/payment.ts#isValidCard",
+        "kind": "function",
+        "label": "isValidCard",
+        "parentId": "module:src/payment/payment.ts",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 13,
+          "endLine": 16,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function isValidCard(cardNumber: string): boolean",
+          "contentHash": "9e9c7ad152"
+        }
+      },
+      {
+        "id": "stmt:src/payment/payment.ts#isValidCard/0",
+        "kind": "statement",
+        "label": "const digits = cardNumber.replace(/\\s+/g, '');",
+        "parentId": "fn:src/payment/payment.ts#isValidCard",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 14,
+          "endLine": 14,
+          "startColumn": 3,
+          "endColumn": 49
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/payment/payment.ts#isValidCard/1",
+        "kind": "statement",
+        "label": "return /^\\d{16}$/.test(digits);",
+        "parentId": "fn:src/payment/payment.ts#isValidCard",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 15,
+          "endLine": 15,
+          "startColumn": 3,
+          "endColumn": 34
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "fn:src/payment/payment.ts#checkout",
+        "kind": "function",
+        "label": "checkout",
+        "parentId": "module:src/payment/payment.ts",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 18,
+          "endLine": 26,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function checkout(token: string, cardNumber: string): Receipt",
+          "contentHash": "6512d624a4"
+        }
+      },
+      {
+        "id": "stmt:src/payment/payment.ts#checkout/0",
+        "kind": "statement",
+        "label": "const user = requireUser(token);",
+        "parentId": "fn:src/payment/payment.ts#checkout",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 19,
+          "endLine": 19,
+          "startColumn": 3,
+          "endColumn": 35
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/payment/payment.ts#checkout/1",
+        "kind": "statement",
+        "label": "if (!isValidCard(cardNumber))",
+        "parentId": "fn:src/payment/payment.ts#checkout",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 20,
+          "endLine": 20,
+          "startColumn": 3,
+          "endColumn": 66
+        },
+        "detail": {
+          "statementKind": "IfStatement"
+        }
+      },
+      {
+        "id": "stmt:src/payment/payment.ts#checkout/1.then.0",
+        "kind": "statement",
+        "label": "throw new Error('Card declined');",
+        "parentId": "stmt:src/payment/payment.ts#checkout/1",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 20,
+          "endLine": 20,
+          "startColumn": 33,
+          "endColumn": 66
+        },
+        "detail": {
+          "statementKind": "ThrowStatement"
+        }
+      },
+      {
+        "id": "stmt:src/payment/payment.ts#checkout/2",
+        "kind": "statement",
+        "label": "const amountCents = cartTotalCents(token);",
+        "parentId": "fn:src/payment/payment.ts#checkout",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 21,
+          "endLine": 21,
+          "startColumn": 3,
+          "endColumn": 45
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/payment/payment.ts#checkout/3",
+        "kind": "statement",
+        "label": "if (amountCents === 0)",
+        "parentId": "fn:src/payment/payment.ts#checkout",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 22,
+          "endLine": 22,
+          "startColumn": 3,
+          "endColumn": 59
+        },
+        "detail": {
+          "statementKind": "IfStatement"
+        }
+      },
+      {
+        "id": "stmt:src/payment/payment.ts#checkout/3.then.0",
+        "kind": "statement",
+        "label": "throw new Error('Cart is empty');",
+        "parentId": "stmt:src/payment/payment.ts#checkout/3",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 22,
+          "endLine": 22,
+          "startColumn": 26,
+          "endColumn": 59
+        },
+        "detail": {
+          "statementKind": "ThrowStatement"
+        }
+      },
+      {
+        "id": "stmt:src/payment/payment.ts#checkout/4",
+        "kind": "statement",
+        "label": "receiptCounter += 1;",
+        "parentId": "fn:src/payment/payment.ts#checkout",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 23,
+          "endLine": 23,
+          "startColumn": 3,
+          "endColumn": 23
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "stmt:src/payment/payment.ts#checkout/5",
+        "kind": "statement",
+        "label": "clearCart(user.id);",
+        "parentId": "fn:src/payment/payment.ts#checkout",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 24,
+          "endLine": 24,
+          "startColumn": 3,
+          "endColumn": 22
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "stmt:src/payment/payment.ts#checkout/6",
+        "kind": "statement",
+        "label": "return { receiptId: `r-${receiptCounter}`, userId: user.id, amountCents, last4:…",
+        "parentId": "fn:src/payment/payment.ts#checkout",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 25,
+          "endLine": 25,
+          "startColumn": 3,
+          "endColumn": 126
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "feature:Catalog",
+        "kind": "feature",
+        "label": "Catalog",
+        "parentId": "app",
+        "span": null,
+        "detail": {
+          "description": "Products and stock"
+        }
+      },
+      {
+        "id": "module:src/products/products.ts",
+        "kind": "module",
+        "label": "Products",
+        "parentId": "feature:Catalog",
+        "span": {
+          "path": "src/products/products.ts",
+          "startLine": 1,
+          "endLine": 28
+        },
+        "detail": {
+          "path": "src/products/products.ts",
+          "description": "Product catalog and stock reservation.",
+          "contentHash": "90b2aa66ee"
+        }
+      },
+      {
+        "id": "fn:src/products/products.ts#listProducts",
+        "kind": "function",
+        "label": "listProducts",
+        "parentId": "module:src/products/products.ts",
+        "span": {
+          "path": "src/products/products.ts",
+          "startLine": 14,
+          "endLine": 16,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function listProducts(): Product[]",
+          "contentHash": "abcbe9b4e8"
+        }
+      },
+      {
+        "id": "stmt:src/products/products.ts#listProducts/0",
+        "kind": "statement",
+        "label": "return catalog.map((p) => ({ ...p }));",
+        "parentId": "fn:src/products/products.ts#listProducts",
+        "span": {
+          "path": "src/products/products.ts",
+          "startLine": 15,
+          "endLine": 15,
+          "startColumn": 3,
+          "endColumn": 41
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "fn:src/products/products.ts#getProduct",
+        "kind": "function",
+        "label": "getProduct",
+        "parentId": "module:src/products/products.ts",
+        "span": {
+          "path": "src/products/products.ts",
+          "startLine": 18,
+          "endLine": 20,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function getProduct(id: string): Product | undefined",
+          "contentHash": "1bb2b5c955"
+        }
+      },
+      {
+        "id": "stmt:src/products/products.ts#getProduct/0",
+        "kind": "statement",
+        "label": "return catalog.find((p) => p.id === id);",
+        "parentId": "fn:src/products/products.ts#getProduct",
+        "span": {
+          "path": "src/products/products.ts",
+          "startLine": 19,
+          "endLine": 19,
+          "startColumn": 3,
+          "endColumn": 43
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "fn:src/products/products.ts#reserveStock",
+        "kind": "function",
+        "label": "reserveStock",
+        "parentId": "module:src/products/products.ts",
+        "span": {
+          "path": "src/products/products.ts",
+          "startLine": 22,
+          "endLine": 27,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function reserveStock(id: string, quantity: number): boolean",
+          "contentHash": "71c3e51ea3"
+        }
+      },
+      {
+        "id": "stmt:src/products/products.ts#reserveStock/0",
+        "kind": "statement",
+        "label": "const product = getProduct(id);",
+        "parentId": "fn:src/products/products.ts#reserveStock",
+        "span": {
+          "path": "src/products/products.ts",
+          "startLine": 23,
+          "endLine": 23,
+          "startColumn": 3,
+          "endColumn": 34
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/products/products.ts#reserveStock/1",
+        "kind": "statement",
+        "label": "if (!product || quantity <= 0 || product.stock < quantity)",
+        "parentId": "fn:src/products/products.ts#reserveStock",
+        "span": {
+          "path": "src/products/products.ts",
+          "startLine": 24,
+          "endLine": 24,
+          "startColumn": 3,
+          "endColumn": 75
+        },
+        "detail": {
+          "statementKind": "IfStatement"
+        }
+      },
+      {
+        "id": "stmt:src/products/products.ts#reserveStock/1.then.0",
+        "kind": "statement",
+        "label": "return false;",
+        "parentId": "stmt:src/products/products.ts#reserveStock/1",
+        "span": {
+          "path": "src/products/products.ts",
+          "startLine": 24,
+          "endLine": 24,
+          "startColumn": 62,
+          "endColumn": 75
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "stmt:src/products/products.ts#reserveStock/2",
+        "kind": "statement",
+        "label": "product.stock -= quantity;",
+        "parentId": "fn:src/products/products.ts#reserveStock",
+        "span": {
+          "path": "src/products/products.ts",
+          "startLine": 25,
+          "endLine": 25,
+          "startColumn": 3,
+          "endColumn": 29
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "stmt:src/products/products.ts#reserveStock/3",
+        "kind": "statement",
+        "label": "return true;",
+        "parentId": "fn:src/products/products.ts#reserveStock",
+        "span": {
+          "path": "src/products/products.ts",
+          "startLine": 26,
+          "endLine": 26,
+          "startColumn": 3,
+          "endColumn": 15
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "module:src/profile/profile.ts",
+        "kind": "module",
+        "label": "User Profile",
+        "parentId": "feature:Identity",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 1,
+          "endLine": 21
+        },
+        "detail": {
+          "path": "src/profile/profile.ts",
+          "description": "Reads and updates the signed-in user's profile.",
+          "contentHash": "d7bf611468"
+        }
+      },
+      {
+        "id": "fn:src/profile/profile.ts#getProfile",
+        "kind": "function",
+        "label": "getProfile",
+        "parentId": "module:src/profile/profile.ts",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 9,
+          "endLine": 12,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function getProfile(token: string): Profile",
+          "contentHash": "b651657eac"
+        }
+      },
+      {
+        "id": "stmt:src/profile/profile.ts#getProfile/0",
+        "kind": "statement",
+        "label": "const user = requireUser(token);",
+        "parentId": "fn:src/profile/profile.ts#getProfile",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 10,
+          "endLine": 10,
+          "startColumn": 3,
+          "endColumn": 35
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/profile/profile.ts#getProfile/1",
+        "kind": "statement",
+        "label": "return { id: user.id, email: user.email, name: user.name };",
+        "parentId": "fn:src/profile/profile.ts#getProfile",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 11,
+          "endLine": 11,
+          "startColumn": 3,
+          "endColumn": 62
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "fn:src/profile/profile.ts#updateDisplayName",
+        "kind": "function",
+        "label": "updateDisplayName",
+        "parentId": "module:src/profile/profile.ts",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 14,
+          "endLine": 20,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function updateDisplayName(token: string, name: string): Profile",
+          "contentHash": "b83613f021"
+        }
+      },
+      {
+        "id": "stmt:src/profile/profile.ts#updateDisplayName/0",
+        "kind": "statement",
+        "label": "const user = requireUser(token);",
+        "parentId": "fn:src/profile/profile.ts#updateDisplayName",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 15,
+          "endLine": 15,
+          "startColumn": 3,
+          "endColumn": 35
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/profile/profile.ts#updateDisplayName/1",
+        "kind": "statement",
+        "label": "const trimmed = name.trim();",
+        "parentId": "fn:src/profile/profile.ts#updateDisplayName",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 16,
+          "endLine": 16,
+          "startColumn": 3,
+          "endColumn": 31
+        },
+        "detail": {
+          "statementKind": "FirstStatement"
+        }
+      },
+      {
+        "id": "stmt:src/profile/profile.ts#updateDisplayName/2",
+        "kind": "statement",
+        "label": "if (trimmed.length < 2)",
+        "parentId": "fn:src/profile/profile.ts#updateDisplayName",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 17,
+          "endLine": 17,
+          "startColumn": 3,
+          "endColumn": 83
+        },
+        "detail": {
+          "statementKind": "IfStatement"
+        }
+      },
+      {
+        "id": "stmt:src/profile/profile.ts#updateDisplayName/2.then.0",
+        "kind": "statement",
+        "label": "throw new Error('Name must have at least 2 characters');",
+        "parentId": "stmt:src/profile/profile.ts#updateDisplayName/2",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 17,
+          "endLine": 17,
+          "startColumn": 27,
+          "endColumn": 83
+        },
+        "detail": {
+          "statementKind": "ThrowStatement"
+        }
+      },
+      {
+        "id": "stmt:src/profile/profile.ts#updateDisplayName/3",
+        "kind": "statement",
+        "label": "user.name = trimmed;",
+        "parentId": "fn:src/profile/profile.ts#updateDisplayName",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 18,
+          "endLine": 18,
+          "startColumn": 3,
+          "endColumn": 23
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "stmt:src/profile/profile.ts#updateDisplayName/4",
+        "kind": "statement",
+        "label": "return getProfile(token);",
+        "parentId": "fn:src/profile/profile.ts#updateDisplayName",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 19,
+          "endLine": 19,
+          "startColumn": 3,
+          "endColumn": 28
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "fromId": "module:src/auth/auth.ts",
+        "toId": "fn:src/auth/auth.ts#hashPassword",
+        "kind": "calls",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 13,
+          "endLine": 13,
+          "startColumn": 67,
+          "endColumn": 90
+        }
+      },
+      {
+        "fromId": "fn:src/auth/auth.ts#login",
+        "toId": "fn:src/auth/auth.ts#findUserByEmail",
+        "kind": "calls",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 35,
+          "endLine": 35,
+          "startColumn": 16,
+          "endColumn": 38
+        }
+      },
+      {
+        "fromId": "fn:src/auth/auth.ts#login",
+        "toId": "fn:src/auth/auth.ts#hashPassword",
+        "kind": "calls",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 36,
+          "endLine": 36,
+          "startColumn": 38,
+          "endColumn": 60
+        }
+      },
+      {
+        "fromId": "fn:src/auth/auth.ts#requireUser",
+        "toId": "fn:src/auth/auth.ts#verifySession",
+        "kind": "calls",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 56,
+          "endLine": 56,
+          "startColumn": 18,
+          "endColumn": 43
+        }
+      },
+      {
+        "fromId": "fn:src/auth/auth.ts#requireUser",
+        "toId": "fn:src/auth/auth.ts#findUserById",
+        "kind": "calls",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 58,
+          "endLine": 58,
+          "startColumn": 16,
+          "endColumn": 36
+        }
+      },
+      {
+        "fromId": "module:src/cart/cart.ts",
+        "toId": "module:src/auth/auth.ts",
+        "kind": "imports",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 1,
+          "endLine": 1,
+          "startColumn": 1,
+          "endColumn": 44
+        }
+      },
+      {
+        "fromId": "module:src/cart/cart.ts",
+        "toId": "module:src/products/products.ts",
+        "kind": "imports",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 2,
+          "endLine": 2,
+          "startColumn": 1,
+          "endColumn": 51
+        }
+      },
+      {
+        "fromId": "fn:src/cart/cart.ts#addToCart",
+        "toId": "fn:src/auth/auth.ts#requireUser",
+        "kind": "calls",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 13,
+          "endLine": 13,
+          "startColumn": 16,
+          "endColumn": 34
+        }
+      },
+      {
+        "fromId": "fn:src/cart/cart.ts#addToCart",
+        "toId": "fn:src/products/products.ts#getProduct",
+        "kind": "calls",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 14,
+          "endLine": 14,
+          "startColumn": 19,
+          "endColumn": 40
+        }
+      },
+      {
+        "fromId": "fn:src/cart/cart.ts#getCart",
+        "toId": "fn:src/auth/auth.ts#requireUser",
+        "kind": "calls",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 26,
+          "endLine": 26,
+          "startColumn": 16,
+          "endColumn": 34
+        }
+      },
+      {
+        "fromId": "fn:src/cart/cart.ts#cartTotalCents",
+        "toId": "fn:src/cart/cart.ts#getCart",
+        "kind": "calls",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 31,
+          "endLine": 31,
+          "startColumn": 17,
+          "endColumn": 31
+        }
+      },
+      {
+        "fromId": "module:src/payment/payment.ts",
+        "toId": "module:src/auth/auth.ts",
+        "kind": "imports",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 1,
+          "endLine": 1,
+          "startColumn": 1,
+          "endColumn": 44
+        }
+      },
+      {
+        "fromId": "module:src/payment/payment.ts",
+        "toId": "module:src/cart/cart.ts",
+        "kind": "imports",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 2,
+          "endLine": 2,
+          "startColumn": 1,
+          "endColumn": 58
+        }
+      },
+      {
+        "fromId": "fn:src/payment/payment.ts#checkout",
+        "toId": "fn:src/auth/auth.ts#requireUser",
+        "kind": "calls",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 19,
+          "endLine": 19,
+          "startColumn": 16,
+          "endColumn": 34
+        }
+      },
+      {
+        "fromId": "fn:src/payment/payment.ts#checkout",
+        "toId": "fn:src/payment/payment.ts#isValidCard",
+        "kind": "calls",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 20,
+          "endLine": 20,
+          "startColumn": 8,
+          "endColumn": 31
+        }
+      },
+      {
+        "fromId": "fn:src/payment/payment.ts#checkout",
+        "toId": "fn:src/cart/cart.ts#cartTotalCents",
+        "kind": "calls",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 21,
+          "endLine": 21,
+          "startColumn": 23,
+          "endColumn": 44
+        }
+      },
+      {
+        "fromId": "fn:src/payment/payment.ts#checkout",
+        "toId": "fn:src/cart/cart.ts#clearCart",
+        "kind": "calls",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 24,
+          "endLine": 24,
+          "startColumn": 3,
+          "endColumn": 21
+        }
+      },
+      {
+        "fromId": "fn:src/products/products.ts#reserveStock",
+        "toId": "fn:src/products/products.ts#getProduct",
+        "kind": "calls",
+        "span": {
+          "path": "src/products/products.ts",
+          "startLine": 23,
+          "endLine": 23,
+          "startColumn": 19,
+          "endColumn": 33
+        }
+      },
+      {
+        "fromId": "module:src/profile/profile.ts",
+        "toId": "module:src/auth/auth.ts",
+        "kind": "imports",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 1,
+          "endLine": 1,
+          "startColumn": 1,
+          "endColumn": 44
+        }
+      },
+      {
+        "fromId": "fn:src/profile/profile.ts#getProfile",
+        "toId": "fn:src/auth/auth.ts#requireUser",
+        "kind": "calls",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 10,
+          "endLine": 10,
+          "startColumn": 16,
+          "endColumn": 34
+        }
+      },
+      {
+        "fromId": "fn:src/profile/profile.ts#updateDisplayName",
+        "toId": "fn:src/auth/auth.ts#requireUser",
+        "kind": "calls",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 15,
+          "endLine": 15,
+          "startColumn": 16,
+          "endColumn": 34
+        }
+      },
+      {
+        "fromId": "fn:src/profile/profile.ts#updateDisplayName",
+        "toId": "fn:src/profile/profile.ts#getProfile",
+        "kind": "calls",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 19,
+          "endLine": 19,
+          "startColumn": 10,
+          "endColumn": 27
+        }
+      }
+    ],
+    "flowEdges": [
+      {
+        "fromId": "stmt:src/auth/auth.ts#hashPassword/0",
+        "toId": "stmt:src/auth/auth.ts#hashPassword/1",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#hashPassword/1",
+        "toId": "stmt:src/auth/auth.ts#hashPassword/1.body.0",
+        "kind": "body"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#hashPassword/1",
+        "toId": "stmt:src/auth/auth.ts#hashPassword/2",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#login/0",
+        "toId": "stmt:src/auth/auth.ts#login/1",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#login/1",
+        "toId": "stmt:src/auth/auth.ts#login/1.then.0",
+        "kind": "then"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#login/1",
+        "toId": "stmt:src/auth/auth.ts#login/2",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#login/2",
+        "toId": "stmt:src/auth/auth.ts#login/3",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#login/3",
+        "toId": "stmt:src/auth/auth.ts#login/4",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#login/4",
+        "toId": "stmt:src/auth/auth.ts#login/5",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#verifySession/0",
+        "toId": "stmt:src/auth/auth.ts#verifySession/1",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#verifySession/1",
+        "toId": "stmt:src/auth/auth.ts#verifySession/1.then.0",
+        "kind": "then"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#verifySession/1",
+        "toId": "stmt:src/auth/auth.ts#verifySession/2",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#verifySession/2.then.0",
+        "toId": "stmt:src/auth/auth.ts#verifySession/2.then.1",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#verifySession/2",
+        "toId": "stmt:src/auth/auth.ts#verifySession/2.then.0",
+        "kind": "then"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#verifySession/2",
+        "toId": "stmt:src/auth/auth.ts#verifySession/3",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#requireUser/0",
+        "toId": "stmt:src/auth/auth.ts#requireUser/1",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#requireUser/1",
+        "toId": "stmt:src/auth/auth.ts#requireUser/1.then.0",
+        "kind": "then"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#requireUser/1",
+        "toId": "stmt:src/auth/auth.ts#requireUser/2",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#requireUser/2",
+        "toId": "stmt:src/auth/auth.ts#requireUser/3",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#requireUser/3",
+        "toId": "stmt:src/auth/auth.ts#requireUser/3.then.0",
+        "kind": "then"
+      },
+      {
+        "fromId": "stmt:src/auth/auth.ts#requireUser/3",
+        "toId": "stmt:src/auth/auth.ts#requireUser/4",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#addToCart/0",
+        "toId": "stmt:src/cart/cart.ts#addToCart/1",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#addToCart/1",
+        "toId": "stmt:src/cart/cart.ts#addToCart/2",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#addToCart/2",
+        "toId": "stmt:src/cart/cart.ts#addToCart/2.then.0",
+        "kind": "then"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#addToCart/2",
+        "toId": "stmt:src/cart/cart.ts#addToCart/3",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#addToCart/3",
+        "toId": "stmt:src/cart/cart.ts#addToCart/3.then.0",
+        "kind": "then"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#addToCart/3",
+        "toId": "stmt:src/cart/cart.ts#addToCart/4",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#addToCart/4",
+        "toId": "stmt:src/cart/cart.ts#addToCart/5",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#addToCart/5",
+        "toId": "stmt:src/cart/cart.ts#addToCart/6",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#addToCart/6",
+        "toId": "stmt:src/cart/cart.ts#addToCart/6.then.0",
+        "kind": "then"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#addToCart/6",
+        "toId": "stmt:src/cart/cart.ts#addToCart/6.else.0",
+        "kind": "else"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#addToCart/6",
+        "toId": "stmt:src/cart/cart.ts#addToCart/7",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#addToCart/7",
+        "toId": "stmt:src/cart/cart.ts#addToCart/8",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#getCart/0",
+        "toId": "stmt:src/cart/cart.ts#getCart/1",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/cart/cart.ts#cartTotalCents/0",
+        "toId": "stmt:src/cart/cart.ts#cartTotalCents/1",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/payment/payment.ts#isValidCard/0",
+        "toId": "stmt:src/payment/payment.ts#isValidCard/1",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/payment/payment.ts#checkout/0",
+        "toId": "stmt:src/payment/payment.ts#checkout/1",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/payment/payment.ts#checkout/1",
+        "toId": "stmt:src/payment/payment.ts#checkout/1.then.0",
+        "kind": "then"
+      },
+      {
+        "fromId": "stmt:src/payment/payment.ts#checkout/1",
+        "toId": "stmt:src/payment/payment.ts#checkout/2",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/payment/payment.ts#checkout/2",
+        "toId": "stmt:src/payment/payment.ts#checkout/3",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/payment/payment.ts#checkout/3",
+        "toId": "stmt:src/payment/payment.ts#checkout/3.then.0",
+        "kind": "then"
+      },
+      {
+        "fromId": "stmt:src/payment/payment.ts#checkout/3",
+        "toId": "stmt:src/payment/payment.ts#checkout/4",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/payment/payment.ts#checkout/4",
+        "toId": "stmt:src/payment/payment.ts#checkout/5",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/payment/payment.ts#checkout/5",
+        "toId": "stmt:src/payment/payment.ts#checkout/6",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/products/products.ts#reserveStock/0",
+        "toId": "stmt:src/products/products.ts#reserveStock/1",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/products/products.ts#reserveStock/1",
+        "toId": "stmt:src/products/products.ts#reserveStock/1.then.0",
+        "kind": "then"
+      },
+      {
+        "fromId": "stmt:src/products/products.ts#reserveStock/1",
+        "toId": "stmt:src/products/products.ts#reserveStock/2",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/products/products.ts#reserveStock/2",
+        "toId": "stmt:src/products/products.ts#reserveStock/3",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/profile/profile.ts#getProfile/0",
+        "toId": "stmt:src/profile/profile.ts#getProfile/1",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/profile/profile.ts#updateDisplayName/0",
+        "toId": "stmt:src/profile/profile.ts#updateDisplayName/1",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/profile/profile.ts#updateDisplayName/1",
+        "toId": "stmt:src/profile/profile.ts#updateDisplayName/2",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/profile/profile.ts#updateDisplayName/2",
+        "toId": "stmt:src/profile/profile.ts#updateDisplayName/2.then.0",
+        "kind": "then"
+      },
+      {
+        "fromId": "stmt:src/profile/profile.ts#updateDisplayName/2",
+        "toId": "stmt:src/profile/profile.ts#updateDisplayName/3",
+        "kind": "next"
+      },
+      {
+        "fromId": "stmt:src/profile/profile.ts#updateDisplayName/3",
+        "toId": "stmt:src/profile/profile.ts#updateDisplayName/4",
+        "kind": "next"
+      }
+    ],
+    "dataFlows": [
+      {
+        "fromId": "module:src/auth/auth.ts",
+        "toId": "fn:src/auth/auth.ts#hashPassword",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 13,
+          "endLine": 13,
+          "startColumn": 67,
+          "endColumn": 90
+        },
+        "bindings": [
+          {
+            "parameter": "password",
+            "argument": "'secret1'"
+          }
+        ],
+        "resultBinding": null
+      },
+      {
+        "fromId": "module:src/auth/auth.ts",
+        "toId": "fn:src/auth/auth.ts#hashPassword",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 14,
+          "endLine": 14,
+          "startColumn": 67,
+          "endColumn": 90
+        },
+        "bindings": [
+          {
+            "parameter": "password",
+            "argument": "'secret2'"
+          }
+        ],
+        "resultBinding": null
+      },
+      {
+        "fromId": "fn:src/auth/auth.ts#login",
+        "toId": "fn:src/auth/auth.ts#findUserByEmail",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 35,
+          "endLine": 35,
+          "startColumn": 16,
+          "endColumn": 38
+        },
+        "bindings": [
+          {
+            "parameter": "email",
+            "argument": "email"
+          }
+        ],
+        "resultBinding": "user"
+      },
+      {
+        "fromId": "fn:src/auth/auth.ts#login",
+        "toId": "fn:src/auth/auth.ts#hashPassword",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 36,
+          "endLine": 36,
+          "startColumn": 38,
+          "endColumn": 60
+        },
+        "bindings": [
+          {
+            "parameter": "password",
+            "argument": "password"
+          }
+        ],
+        "resultBinding": null
+      },
+      {
+        "fromId": "fn:src/auth/auth.ts#requireUser",
+        "toId": "fn:src/auth/auth.ts#verifySession",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 56,
+          "endLine": 56,
+          "startColumn": 18,
+          "endColumn": 43
+        },
+        "bindings": [
+          {
+            "parameter": "token",
+            "argument": "token"
+          },
+          {
+            "parameter": "now",
+            "argument": "now"
+          }
+        ],
+        "resultBinding": "userId"
+      },
+      {
+        "fromId": "fn:src/auth/auth.ts#requireUser",
+        "toId": "fn:src/auth/auth.ts#findUserById",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 58,
+          "endLine": 58,
+          "startColumn": 16,
+          "endColumn": 36
+        },
+        "bindings": [
+          {
+            "parameter": "id",
+            "argument": "userId"
+          }
+        ],
+        "resultBinding": "user"
+      },
+      {
+        "fromId": "fn:src/cart/cart.ts#addToCart",
+        "toId": "fn:src/auth/auth.ts#requireUser",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 13,
+          "endLine": 13,
+          "startColumn": 16,
+          "endColumn": 34
+        },
+        "bindings": [
+          {
+            "parameter": "",
+            "argument": "token"
+          },
+          {
+            "parameter": "",
+            "argument": "(default)"
+          }
+        ],
+        "resultBinding": "user"
+      },
+      {
+        "fromId": "fn:src/cart/cart.ts#addToCart",
+        "toId": "fn:src/products/products.ts#getProduct",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 14,
+          "endLine": 14,
+          "startColumn": 19,
+          "endColumn": 40
+        },
+        "bindings": [
+          {
+            "parameter": "ne",
+            "argument": "productId"
+          }
+        ],
+        "resultBinding": "product"
+      },
+      {
+        "fromId": "fn:src/cart/cart.ts#getCart",
+        "toId": "fn:src/auth/auth.ts#requireUser",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 26,
+          "endLine": 26,
+          "startColumn": 16,
+          "endColumn": 34
+        },
+        "bindings": [
+          {
+            "parameter": "",
+            "argument": "token"
+          },
+          {
+            "parameter": "",
+            "argument": "(default)"
+          }
+        ],
+        "resultBinding": "user"
+      },
+      {
+        "fromId": "fn:src/cart/cart.ts#cartTotalCents",
+        "toId": "fn:src/cart/cart.ts#getCart",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 31,
+          "endLine": 31,
+          "startColumn": 17,
+          "endColumn": 31
+        },
+        "bindings": [
+          {
+            "parameter": "token",
+            "argument": "token"
+          }
+        ],
+        "resultBinding": "lines"
+      },
+      {
+        "fromId": "fn:src/payment/payment.ts#checkout",
+        "toId": "fn:src/auth/auth.ts#requireUser",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 19,
+          "endLine": 19,
+          "startColumn": 16,
+          "endColumn": 34
+        },
+        "bindings": [
+          {
+            "parameter": "",
+            "argument": "token"
+          },
+          {
+            "parameter": "",
+            "argument": "(default)"
+          }
+        ],
+        "resultBinding": "user"
+      },
+      {
+        "fromId": "fn:src/payment/payment.ts#checkout",
+        "toId": "fn:src/payment/payment.ts#isValidCard",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 20,
+          "endLine": 20,
+          "startColumn": 8,
+          "endColumn": 31
+        },
+        "bindings": [
+          {
+            "parameter": "cardNumber",
+            "argument": "cardNumber"
+          }
+        ],
+        "resultBinding": null
+      },
+      {
+        "fromId": "fn:src/payment/payment.ts#checkout",
+        "toId": "fn:src/cart/cart.ts#cartTotalCents",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 21,
+          "endLine": 21,
+          "startColumn": 23,
+          "endColumn": 44
+        },
+        "bindings": [
+          {
+            "parameter": "",
+            "argument": "token"
+          }
+        ],
+        "resultBinding": "amountCents"
+      },
+      {
+        "fromId": "fn:src/payment/payment.ts#checkout",
+        "toId": "fn:src/cart/cart.ts#clearCart",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 24,
+          "endLine": 24,
+          "startColumn": 3,
+          "endColumn": 21
+        },
+        "bindings": [
+          {
+            "parameter": "",
+            "argument": "user.id"
+          }
+        ],
+        "resultBinding": null
+      },
+      {
+        "fromId": "fn:src/products/products.ts#reserveStock",
+        "toId": "fn:src/products/products.ts#getProduct",
+        "span": {
+          "path": "src/products/products.ts",
+          "startLine": 23,
+          "endLine": 23,
+          "startColumn": 19,
+          "endColumn": 33
+        },
+        "bindings": [
+          {
+            "parameter": "id",
+            "argument": "id"
+          }
+        ],
+        "resultBinding": "product"
+      },
+      {
+        "fromId": "fn:src/profile/profile.ts#getProfile",
+        "toId": "fn:src/auth/auth.ts#requireUser",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 10,
+          "endLine": 10,
+          "startColumn": 16,
+          "endColumn": 34
+        },
+        "bindings": [
+          {
+            "parameter": "",
+            "argument": "token"
+          },
+          {
+            "parameter": "",
+            "argument": "(default)"
+          }
+        ],
+        "resultBinding": "user"
+      },
+      {
+        "fromId": "fn:src/profile/profile.ts#updateDisplayName",
+        "toId": "fn:src/auth/auth.ts#requireUser",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 15,
+          "endLine": 15,
+          "startColumn": 16,
+          "endColumn": 34
+        },
+        "bindings": [
+          {
+            "parameter": "",
+            "argument": "token"
+          },
+          {
+            "parameter": "",
+            "argument": "(default)"
+          }
+        ],
+        "resultBinding": "user"
+      },
+      {
+        "fromId": "fn:src/profile/profile.ts#updateDisplayName",
+        "toId": "fn:src/profile/profile.ts#getProfile",
+        "span": {
+          "path": "src/profile/profile.ts",
+          "startLine": 19,
+          "endLine": 19,
+          "startColumn": 10,
+          "endColumn": 27
+        },
+        "bindings": [
+          {
+            "parameter": "token",
+            "argument": "token"
+          }
+        ],
+        "resultBinding": "return"
+      }
+    ],
+    "files": [
+      {
+        "path": "codegraph.json",
+        "content": "{\n  \"name\": \"Shop\",\n  \"features\": [\n    { \"name\": \"Identity\", \"description\": \"Sign-in, sessions and user profiles\", \"paths\": [\"src/auth\", \"src/profile\"] },\n    { \"name\": \"Catalog\", \"description\": \"Products and stock\", \"paths\": [\"src/products\"] },\n    { \"name\": \"Checkout\", \"description\": \"Cart and payment\", \"paths\": [\"src/cart\", \"src/payment\"] }\n  ],\n  \"modules\": {\n    \"src/auth/auth.ts\": { \"label\": \"Authentication\", \"description\": \"Verifies credentials, issues and validates session tokens.\" },\n    \"src/products/products.ts\": { \"label\": \"Products\", \"description\": \"Product catalog and stock reservation.\" },\n    \"src/cart/cart.ts\": { \"label\": \"Cart\", \"description\": \"Per-user cart lines and totals.\" },\n    \"src/payment/payment.ts\": { \"label\": \"Payment\", \"description\": \"Charges the cart total and issues receipts.\" },\n    \"src/profile/profile.ts\": { \"label\": \"User Profile\", \"description\": \"Reads and updates the signed-in user's profile.\" }\n  }\n}\n"
+      },
+      {
+        "path": "package.json",
+        "content": "{\n  \"name\": \"shop\",\n  \"private\": true,\n  \"type\": \"module\"\n}\n"
+      },
+      {
+        "path": "src/auth/auth.ts",
+        "content": "export interface User {\n  id: string;\n  email: string;\n  name: string;\n  passwordHash: string;\n}\n\nexport class AuthError extends Error {}\n\nconst SESSION_TTL_MS = 30 * 60 * 1000;\n\nconst users: User[] = [\n  { id: 'u1', email: 'asha@shop.dev', name: 'Asha', passwordHash: hashPassword('secret1') },\n  { id: 'u2', email: 'ravi@shop.dev', name: 'Ravi', passwordHash: hashPassword('secret2') },\n];\n\nconst sessions = new Map<string, { userId: string; expiresAt: number }>();\nlet tokenCounter = 0;\n\nexport function hashPassword(password: string): string {\n  let h = 7;\n  for (const ch of password) h = (h * 31 + ch.charCodeAt(0)) % 1_000_000_007;\n  return `h${h}`;\n}\n\nexport function findUserByEmail(email: string): User | undefined {\n  return users.find((u) => u.email === email.toLowerCase());\n}\n\nexport function findUserById(id: string): User | undefined {\n  return users.find((u) => u.id === id);\n}\n\nexport function login(email: string, password: string, now = Date.now()): string {\n  const user = findUserByEmail(email);\n  if (!user || user.passwordHash !== hashPassword(password)) {\n    throw new AuthError('Invalid email or password');\n  }\n  tokenCounter += 1;\n  const token = `t-${user.id}-${tokenCounter}`;\n  sessions.set(token, { userId: user.id, expiresAt: now + SESSION_TTL_MS });\n  return token;\n}\n\nexport function verifySession(token: string, now = Date.now()): string | null {\n  const session = sessions.get(token);\n  if (!session) return null;\n  if (session.expiresAt <= now) {\n    sessions.delete(token);\n    return null;\n  }\n  return session.userId;\n}\n\nexport function requireUser(token: string, now = Date.now()): User {\n  const userId = verifySession(token, now);\n  if (!userId) throw new AuthError('Invalid or expired session');\n  const user = findUserById(userId);\n  if (!user) throw new AuthError('Unknown user');\n  return user;\n}\n\nexport function logout(token: string): void {\n  sessions.delete(token);\n}\n"
+      },
+      {
+        "path": "src/cart/cart.ts",
+        "content": "import { requireUser } from '../auth/auth';\nimport { getProduct } from '../products/products';\n\nexport interface CartLine {\n  productId: string;\n  quantity: number;\n  unitPriceCents: number;\n}\n\nconst carts = new Map<string, CartLine[]>();\n\nexport function addToCart(token: string, productId: string, quantity: number): CartLine[] {\n  const user = requireUser(token);\n  const product = getProduct(productId);\n  if (!product) throw new Error(`Unknown product ${productId}`);\n  if (quantity <= 0) throw new Error('Quantity must be positive');\n  const lines = carts.get(user.id) ?? [];\n  const existing = lines.find((l) => l.productId === productId);\n  if (existing) existing.quantity += quantity;\n  else lines.push({ productId, quantity, unitPriceCents: product.priceCents });\n  carts.set(user.id, lines);\n  return lines.map((l) => ({ ...l }));\n}\n\nexport function getCart(token: string): CartLine[] {\n  const user = requireUser(token);\n  return (carts.get(user.id) ?? []).map((l) => ({ ...l }));\n}\n\nexport function cartTotalCents(token: string): number {\n  const lines = getCart(token);\n  return lines.reduce((sum, l) => sum + l.unitPriceCents * l.quantity, 0);\n}\n\nexport function clearCart(userId: string): void {\n  carts.delete(userId);\n}\n"
+      },
+      {
+        "path": "src/payment/payment.ts",
+        "content": "import { requireUser } from '../auth/auth';\nimport { cartTotalCents, clearCart } from '../cart/cart';\n\nexport interface Receipt {\n  receiptId: string;\n  userId: string;\n  amountCents: number;\n  last4: string;\n}\n\nlet receiptCounter = 0;\n\nexport function isValidCard(cardNumber: string): boolean {\n  const digits = cardNumber.replace(/\\s+/g, '');\n  return /^\\d{16}$/.test(digits);\n}\n\nexport function checkout(token: string, cardNumber: string): Receipt {\n  const user = requireUser(token);\n  if (!isValidCard(cardNumber)) throw new Error('Card declined');\n  const amountCents = cartTotalCents(token);\n  if (amountCents === 0) throw new Error('Cart is empty');\n  receiptCounter += 1;\n  clearCart(user.id);\n  return { receiptId: `r-${receiptCounter}`, userId: user.id, amountCents, last4: cardNumber.replace(/\\s+/g, '').slice(-4) };\n}\n"
+      },
+      {
+        "path": "src/products/products.ts",
+        "content": "export interface Product {\n  id: string;\n  name: string;\n  priceCents: number;\n  stock: number;\n}\n\nconst catalog: Product[] = [\n  { id: 'p1', name: 'Notebook', priceCents: 1200, stock: 10 },\n  { id: 'p2', name: 'Pen', priceCents: 150, stock: 100 },\n  { id: 'p3', name: 'Backpack', priceCents: 4500, stock: 2 },\n];\n\nexport function listProducts(): Product[] {\n  return catalog.map((p) => ({ ...p }));\n}\n\nexport function getProduct(id: string): Product | undefined {\n  return catalog.find((p) => p.id === id);\n}\n\nexport function reserveStock(id: string, quantity: number): boolean {\n  const product = getProduct(id);\n  if (!product || quantity <= 0 || product.stock < quantity) return false;\n  product.stock -= quantity;\n  return true;\n}\n"
+      },
+      {
+        "path": "src/profile/profile.ts",
+        "content": "import { requireUser } from '../auth/auth';\n\nexport interface Profile {\n  id: string;\n  email: string;\n  name: string;\n}\n\nexport function getProfile(token: string): Profile {\n  const user = requireUser(token);\n  return { id: user.id, email: user.email, name: user.name };\n}\n\nexport function updateDisplayName(token: string, name: string): Profile {\n  const user = requireUser(token);\n  const trimmed = name.trim();\n  if (trimmed.length < 2) throw new Error('Name must have at least 2 characters');\n  user.name = trimmed;\n  return getProfile(token);\n}\n"
+      },
+      {
+        "path": "tsconfig.json",
+        "content": "{\n  \"compilerOptions\": {\n    \"target\": \"ES2022\",\n    \"module\": \"ESNext\",\n    \"moduleResolution\": \"Bundler\",\n    \"strict\": true,\n    \"skipLibCheck\": true\n  }\n}\n"
+      }
+    ],
+    "diagnostics": [],
+    "buildStatus": "passed",
+    "checks": [
+      {
+        "id": "check:compile",
+        "name": "TypeScript 6.0.3 type check",
+        "kind": "compile",
+        "scope": "project",
+        "nodeIds": [],
+        "status": "passed",
+        "detail": "No errors",
+        "origin": "compiler"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/auth.test.ts",
+        "id": "check:__checks__/baseline/auth.test.ts#login with valid credentials returns a session for the user",
+        "name": "login with valid credentials returns a session for the user",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/auth.test.ts",
+        "id": "check:__checks__/baseline/auth.test.ts#login with a wrong password is rejected",
+        "name": "login with a wrong password is rejected",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/auth.test.ts",
+        "id": "check:__checks__/baseline/auth.test.ts#an expired session is rejected",
+        "name": "an expired session is rejected",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/cart.test.ts",
+        "id": "check:__checks__/baseline/cart.test.ts#cart total sums line prices for a signed-in user",
+        "name": "cart total sums line prices for a signed-in user",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/cart.test.ts",
+        "id": "check:__checks__/baseline/cart.test.ts#cart rejects an invalid session",
+        "name": "cart rejects an invalid session",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts",
+          "module:src/payment/payment.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/payment.test.ts",
+        "id": "check:__checks__/baseline/payment.test.ts#checkout charges the cart total and empties the cart",
+        "name": "checkout charges the cart total and empties the cart",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts",
+          "module:src/payment/payment.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/payment.test.ts",
+        "id": "check:__checks__/baseline/payment.test.ts#checkout rejects an invalid session",
+        "name": "checkout rejects an invalid session",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/products/products.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/products.test.ts",
+        "id": "check:__checks__/baseline/products.test.ts#catalog lists three products",
+        "name": "catalog lists three products",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/products/products.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/products.test.ts",
+        "id": "check:__checks__/baseline/products.test.ts#stock reservation never goes below zero",
+        "name": "stock reservation never goes below zero",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/profile/profile.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/profile.test.ts",
+        "id": "check:__checks__/baseline/profile.test.ts#profile returns the signed-in user",
+        "name": "profile returns the signed-in user",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/profile/profile.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/profile.test.ts",
+        "id": "check:__checks__/baseline/profile.test.ts#profile rejects an invalid session",
+        "name": "profile rejects an invalid session",
+        "status": "passed",
+        "detail": "Passed"
+      }
+    ],
+    "health": {
+      "module:src/auth/auth.ts": {
+        "label": "Checks passed",
+        "errors": 0,
+        "warnings": 0,
+        "diagnosticIds": [],
+        "affectedBy": []
+      },
+      "module:src/cart/cart.ts": {
+        "label": "Checks passed",
+        "errors": 0,
+        "warnings": 0,
+        "diagnosticIds": [],
+        "affectedBy": []
+      },
+      "module:src/payment/payment.ts": {
+        "label": "Checks passed",
+        "errors": 0,
+        "warnings": 0,
+        "diagnosticIds": [],
+        "affectedBy": []
+      },
+      "module:src/products/products.ts": {
+        "label": "Checks passed",
+        "errors": 0,
+        "warnings": 0,
+        "diagnosticIds": [],
+        "affectedBy": []
+      },
+      "module:src/profile/profile.ts": {
+        "label": "Checks passed",
+        "errors": 0,
+        "warnings": 0,
+        "diagnosticIds": [],
+        "affectedBy": []
+      },
+      "feature:Identity": {
+        "label": "Checks passed",
+        "errors": 0,
+        "warnings": 0,
+        "diagnosticIds": [],
+        "affectedBy": []
+      },
+      "feature:Checkout": {
+        "label": "Checks passed",
+        "errors": 0,
+        "warnings": 0,
+        "diagnosticIds": [],
+        "affectedBy": []
+      },
+      "feature:Catalog": {
+        "label": "Checks passed",
+        "errors": 0,
+        "warnings": 0,
+        "diagnosticIds": [],
+        "affectedBy": []
+      },
+      "app": {
+        "label": "Checks passed",
+        "errors": 0,
+        "warnings": 0,
+        "diagnosticIds": [],
+        "affectedBy": []
+      }
+    },
+    "historyPath": "brain/history.md",
+    "coverage": {
+      "status": "complete",
+      "reasons": [],
+      "notes": []
+    },
+    "capabilities": {
+      "analyze": true,
+      "navigate": true,
+      "explore": true,
+      "suggest": true,
+      "preview": true,
+      "apply": true,
+      "reset": true,
+      "createModule": true
+    },
+    "ai": {
+      "mode": "recorded",
+      "liveConfigured": false,
+      "recordedAvailable": true
+    }
+  }
+}

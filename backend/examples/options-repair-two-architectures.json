@@ -1,0 +1,153 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/shop/options",
+    "body": {
+      "revision": "r4",
+      "moduleId": "module:src/auth/auth.ts",
+      "intent": "repair",
+      "issueId": "diag:bad6977f43",
+      "brief": "Fix the missing verifySession"
+    }
+  },
+  "status": 200,
+  "response": {
+    "revision": "r4",
+    "origin": "recorded",
+    "recordedBrief": "Fix the missing verifySession",
+    "fallbackReason": "Live AI is not configured (set AI_API_KEY).",
+    "options": [
+      {
+        "optionId": "opt-38ec8b397f",
+        "baseRevision": "r4",
+        "intent": "repair",
+        "moduleId": "module:src/auth/auth.ts",
+        "issueId": "diag:bad6977f43",
+        "brief": "Fix the missing verifySession",
+        "summary": "Restore verifySession as a local helper inside Authentication",
+        "rationale": "The session map already lives in Authentication, so a local helper is the smallest change and keeps module boundaries as they were.",
+        "tradeoff": "Session logic stays mixed with credential logic inside one module.",
+        "affectedPaths": [
+          "src/auth/auth.ts"
+        ],
+        "graphChanges": {
+          "nodes": [
+            {
+              "id": "module:src/auth/auth.ts",
+              "kind": "module",
+              "label": "Authentication",
+              "parentId": "feature:Identity",
+              "change": "modified"
+            },
+            {
+              "id": "new:src/auth/auth.ts#verifySession",
+              "kind": "function",
+              "label": "verifySession",
+              "parentId": "module:src/auth/auth.ts",
+              "path": "src/auth/auth.ts",
+              "change": "added"
+            },
+            {
+              "id": "fn:src/auth/auth.ts#requireUser",
+              "kind": "function",
+              "label": "requireUser",
+              "parentId": "module:src/auth/auth.ts",
+              "change": "existing"
+            }
+          ],
+          "edges": [
+            {
+              "fromId": "fn:src/auth/auth.ts#requireUser",
+              "toId": "new:src/auth/auth.ts#verifySession",
+              "kind": "calls",
+              "change": "added"
+            }
+          ]
+        },
+        "suggestedChecks": [
+          "A fresh session resolves to its user",
+          "Unknown and expired sessions are rejected"
+        ],
+        "origin": "recorded"
+      },
+      {
+        "optionId": "opt-7eb2068676",
+        "baseRevision": "r4",
+        "intent": "repair",
+        "moduleId": "module:src/auth/auth.ts",
+        "issueId": "diag:bad6977f43",
+        "brief": "Fix the missing verifySession",
+        "summary": "Extract session handling into a new Session module used by Authentication",
+        "rationale": "Sessions become a separately testable dependency that other modules could reuse, and Authentication focuses on credentials.",
+        "tradeoff": "Adds a module and a new Authentication → Session dependency; session state moves to another file.",
+        "affectedPaths": [
+          "src/auth/session.ts",
+          "src/auth/auth.ts"
+        ],
+        "graphChanges": {
+          "nodes": [
+            {
+              "id": "new:src/auth/session.ts",
+              "kind": "module",
+              "label": "session",
+              "parentId": null,
+              "path": "src/auth/session.ts",
+              "change": "added"
+            },
+            {
+              "id": "module:src/auth/auth.ts",
+              "kind": "module",
+              "label": "Authentication",
+              "parentId": "feature:Identity",
+              "change": "modified"
+            },
+            {
+              "id": "new:src/auth/session.ts#verifySession",
+              "kind": "function",
+              "label": "verifySession",
+              "parentId": "new:src/auth/session.ts",
+              "path": "src/auth/session.ts",
+              "change": "added"
+            },
+            {
+              "id": "module:src/cart/cart.ts",
+              "kind": "module",
+              "label": "Cart",
+              "parentId": "feature:Checkout",
+              "change": "existing"
+            }
+          ],
+          "edges": [
+            {
+              "fromId": "module:src/auth/auth.ts",
+              "toId": "new:src/auth/session.ts",
+              "kind": "imports",
+              "change": "added"
+            },
+            {
+              "fromId": "fn:src/auth/auth.ts#requireUser",
+              "toId": "new:src/auth/session.ts#verifySession",
+              "kind": "calls",
+              "change": "added"
+            }
+          ]
+        },
+        "suggestedChecks": [
+          "The Session module issues and verifies tokens",
+          "login and requireUser still work"
+        ],
+        "origin": "recorded"
+      }
+    ],
+    "context": {
+      "moduleId": "module:src/auth/auth.ts",
+      "neighborModuleIds": [
+        "module:src/cart/cart.ts",
+        "module:src/payment/payment.ts",
+        "module:src/profile/profile.ts"
+      ],
+      "requirements": 3,
+      "issueId": "diag:bad6977f43"
+    }
+  }
+}

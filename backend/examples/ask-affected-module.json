@@ -1,0 +1,64 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/shop/ask",
+    "body": {
+      "revision": "r4",
+      "nodeId": "module:src/cart/cart.ts",
+      "question": "Why is Cart potentially affected?"
+    }
+  },
+  "status": 200,
+  "response": {
+    "revision": "r4",
+    "nodeId": "module:src/cart/cart.ts",
+    "question": "Why is Cart potentially affected?",
+    "answer": "Cart has no compiler error of its own. It is marked potentially affected because `addToCart` and `getCart` call `requireUser` in Authentication, and `requireUser` calls `verifySession`, which no longer exists. The compiler confirms the missing name in Authentication; the impact on Cart is inferred from the call path, so its baseline cart tests were skipped rather than reported as failures.",
+    "citations": [
+      {
+        "nodeId": "fn:src/cart/cart.ts#addToCart",
+        "label": "addToCart",
+        "kind": "function",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 12,
+          "endLine": 23,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "reason": "calls requireUser(token)"
+      },
+      {
+        "nodeId": "fn:src/cart/cart.ts#getCart",
+        "label": "getCart",
+        "kind": "function",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 25,
+          "endLine": 28,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "reason": "calls requireUser(token)"
+      },
+      {
+        "nodeId": "fn:src/auth/auth.ts#requireUser",
+        "label": "requireUser",
+        "kind": "function",
+        "span": {
+          "path": "src/auth/auth.ts",
+          "startLine": 45,
+          "endLine": 51,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "reason": "calls the missing verifySession"
+      }
+    ],
+    "droppedCitations": [],
+    "missingEvidence": [],
+    "origin": "recorded",
+    "recordedQuestion": "Why is Cart potentially affected?",
+    "fallbackReason": "Live AI is not configured (set AI_API_KEY)."
+  }
+}

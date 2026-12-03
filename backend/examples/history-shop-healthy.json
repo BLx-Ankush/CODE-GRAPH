@@ -1,0 +1,100 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/projects/shop/history?revision=r1",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "revision": "r1",
+    "path": "brain/history.md",
+    "markdown": "# Project memory · Shop\n\n| Field | Value |\n|---|---|\n| Project | shop (sample) |\n| Revision | r1 |\n| Parent revision | none |\n| Source fingerprint | sha256:4a513fe929fdc6601d5b99f0c5384fa981e53057ca0789068192f2125703a76e |\n| Published | 2026-12-03T10:11:28.075Z |\n| Analyzer | TypeScript 6.0.3 |\n| Coverage | complete |\n\n## Revision and architecture\n\n### Features\n\n- **Identity** — Sign-in, sessions and user profiles · modules: Authentication, User Profile\n- **Checkout** — Cart and payment · modules: Cart, Payment\n- **Catalog** — Products and stock · modules: Products\n\n### Modules\n\n#### Authentication · `src/auth/auth.ts`\n\n- Responsibility: Verifies credentials, issues and validates session tokens.\n- Public interface:\n  - `export function hashPassword(password: string): string` (L20)\n  - `export function findUserByEmail(email: string): User | undefined` (L26)\n  - `export function findUserById(id: string): User | undefined` (L30)\n  - `export function login(email: string, password: string, now = Date.now()): string` (L34)\n  - `export function verifySession(token: string, now = Date.now()): string | null` (L45)\n  - `export function requireUser(token: string, now = Date.now()): User` (L55)\n  - `export function logout(token: string): void` (L63)\n- Depends on: none\n- Used by: Cart, Payment, User Profile\n- Health: Checks passed\n\n#### Cart · `src/cart/cart.ts`\n\n- Responsibility: Per-user cart lines and totals.\n- Public interface:\n  - `export function addToCart(token: string, productId: string, quantity: number): CartLine[]` (L12)\n  - `export function getCart(token: string): CartLine[]` (L25)\n  - `export function cartTotalCents(token: string): number` (L30)\n  - `export function clearCart(userId: string): void` (L35)\n- Depends on: Authentication, Products\n- Used by: Payment\n- Health: Checks passed\n\n#### Payment · `src/payment/payment.ts`\n\n- Responsibility: Charges the cart total and issues receipts.\n- Public interface:\n  - `export function isValidCard(cardNumber: string): boolean` (L13)\n  - `export function checkout(token: string, cardNumber: string): Receipt` (L18)\n- Depends on: Authentication, Cart\n- Used by: none\n- Health: Checks passed\n\n#### Products · `src/products/products.ts`\n\n- Responsibility: Product catalog and stock reservation.\n- Public interface:\n  - `export function listProducts(): Product[]` (L14)\n  - `export function getProduct(id: string): Product | undefined` (L18)\n  - `export function reserveStock(id: string, quantity: number): boolean` (L22)\n- Depends on: none\n- Used by: Cart\n- Health: Checks passed\n\n#### User Profile · `src/profile/profile.ts`\n\n- Responsibility: Reads and updates the signed-in user's profile.\n- Public interface:\n  - `export function getProfile(token: string): Profile` (L9)\n  - `export function updateDisplayName(token: string, name: string): Profile` (L14)\n- Depends on: Authentication\n- Used by: none\n- Health: Checks passed\n\n## Requirements and decisions\n\n- **Requirement** (req-1) · Signing in with a valid email and password returns a session token; invalid credentials are rejected with AuthError. _(origin: sample, since r1)_\n- **Requirement** (req-2) · Sessions expire 30 minutes after login; expired or unknown tokens must be rejected by every module that calls requireUser. _(origin: sample, since r1)_\n- **Decision** (req-3) · Cart, Payment and User Profile authenticate through Authentication.requireUser instead of reading sessions directly. _(origin: sample, since r1)_\n\n## Issues and checks\n\n- Build: passed\n- Open findings: none\n- Behavior checks: 11 passed, 0 failed, 0 skipped\n\n## Accepted history\n\n1. **∅ → r1** · import · 2026-12-03T10:11:28.075Z · Loaded the bundled Shop sample (healthy baseline)\n   - Checks: 12/12 passed\n",
+    "requirements": [
+      {
+        "id": "req-1",
+        "kind": "requirement",
+        "origin": "sample",
+        "text": "Signing in with a valid email and password returns a session token; invalid credentials are rejected with AuthError.",
+        "revision": "r1",
+        "at": "2026-12-03T10:11:27.860Z"
+      },
+      {
+        "id": "req-2",
+        "kind": "requirement",
+        "origin": "sample",
+        "text": "Sessions expire 30 minutes after login; expired or unknown tokens must be rejected by every module that calls requireUser.",
+        "revision": "r1",
+        "at": "2026-12-03T10:11:27.860Z"
+      },
+      {
+        "id": "req-3",
+        "kind": "decision",
+        "origin": "sample",
+        "text": "Cart, Payment and User Profile authenticate through Authentication.requireUser instead of reading sessions directly.",
+        "revision": "r1",
+        "at": "2026-12-03T10:11:27.860Z"
+      }
+    ],
+    "entries": [
+      {
+        "kind": "import",
+        "summary": "Loaded the bundled Shop sample (healthy baseline)",
+        "changedPaths": [],
+        "changedModules": [],
+        "checks": [
+          {
+            "name": "TypeScript 6.0.3 type check",
+            "status": "passed"
+          },
+          {
+            "name": "login with valid credentials returns a session for the user",
+            "status": "passed"
+          },
+          {
+            "name": "login with a wrong password is rejected",
+            "status": "passed"
+          },
+          {
+            "name": "an expired session is rejected",
+            "status": "passed"
+          },
+          {
+            "name": "cart total sums line prices for a signed-in user",
+            "status": "passed"
+          },
+          {
+            "name": "cart rejects an invalid session",
+            "status": "passed"
+          },
+          {
+            "name": "checkout charges the cart total and empties the cart",
+            "status": "passed"
+          },
+          {
+            "name": "checkout rejects an invalid session",
+            "status": "passed"
+          },
+          {
+            "name": "catalog lists three products",
+            "status": "passed"
+          },
+          {
+            "name": "stock reservation never goes below zero",
+            "status": "passed"
+          },
+          {
+            "name": "profile returns the signed-in user",
+            "status": "passed"
+          },
+          {
+            "name": "profile rejects an invalid session",
+            "status": "passed"
+          }
+        ],
+        "at": "2026-12-03T10:11:28.075Z",
+        "fromRevision": null,
+        "toRevision": "r1"
+      }
+    ]
+  }
+}

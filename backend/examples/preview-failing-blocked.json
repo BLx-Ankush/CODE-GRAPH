@@ -1,0 +1,514 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/shop/previews",
+    "body": {
+      "revision": "r1",
+      "optionId": "opt-0d847e31e3"
+    }
+  },
+  "status": 200,
+  "response": {
+    "proposalId": "prop-a3c530a7b4",
+    "optionId": "opt-0d847e31e3",
+    "baseRevision": "r1",
+    "candidateDigest": "a5275ced40591fecd1fc8bc5640a69274ad4085d04d02749a545e5dcf49b5f66",
+    "diff": "===================================================================\n--- /dev/null\n+++ b/src/products/discount.ts\n@@ -0,0 +1,5 @@\n+export const DISCOUNT_PERCENT = 10;\n+\n+export function discountedCents(priceCents: number): number {\n+  return priceCents - Math.ceil((priceCents * DISCOUNT_PERCENT) / 100);\n+}\n\n===================================================================\n--- a/src/products/products.ts\n+++ b/src/products/products.ts\n@@ -1,4 +1,6 @@\n+import { discountedCents } from './discount';\n+\n export interface Product {\n   id: string;\n   name: string;\n   priceCents: number;\n@@ -24,4 +26,9 @@\n   if (!product || quantity <= 0 || product.stock < quantity) return false;\n   product.stock -= quantity;\n   return true;\n }\n+\n+export function discountedPrice(id: string): number | undefined {\n+  const product = getProduct(id);\n+  return product ? discountedCents(product.priceCents) : undefined;\n+}\n",
+    "files": [
+      {
+        "path": "src/products/discount.ts",
+        "status": "added",
+        "patch": "===================================================================\n--- /dev/null\n+++ b/src/products/discount.ts\n@@ -0,0 +1,5 @@\n+export const DISCOUNT_PERCENT = 10;\n+\n+export function discountedCents(priceCents: number): number {\n+  return priceCents - Math.ceil((priceCents * DISCOUNT_PERCENT) / 100);\n+}\n"
+      },
+      {
+        "path": "src/products/products.ts",
+        "status": "modified",
+        "patch": "===================================================================\n--- a/src/products/products.ts\n+++ b/src/products/products.ts\n@@ -1,4 +1,6 @@\n+import { discountedCents } from './discount';\n+\n export interface Product {\n   id: string;\n   name: string;\n   priceCents: number;\n@@ -24,4 +26,9 @@\n   if (!product || quantity <= 0 || product.stock < quantity) return false;\n   product.stock -= quantity;\n   return true;\n }\n+\n+export function discountedPrice(id: string): number | undefined {\n+  const product = getProduct(id);\n+  return product ? discountedCents(product.priceCents) : undefined;\n+}\n"
+      }
+    ],
+    "tests": [
+      {
+        "path": "__checks__/generated/prop-a3c530a7b4-discount.test.ts",
+        "content": "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { discountedCents } from '../../src/products/discount';\nimport { discountedPrice } from '../../src/products/products';\n\ntest('10% discount is rounded down to whole cents', () => {\n  assert.equal(discountedCents(1000), 900);\n  assert.equal(discountedCents(105), 95);\n  assert.equal(discountedCents(0), 0);\n});\n\ntest('catalog prices expose the discount', () => {\n  assert.equal(discountedPrice('p2'), 135);\n});\n"
+      }
+    ],
+    "proposedGraphChanges": {
+      "nodes": [
+        {
+          "id": "new:src/products/discount.ts",
+          "kind": "module",
+          "label": "discount",
+          "parentId": null,
+          "path": "src/products/discount.ts",
+          "change": "added"
+        },
+        {
+          "id": "module:src/products/products.ts",
+          "kind": "module",
+          "label": "Products",
+          "parentId": "feature:Catalog",
+          "change": "modified"
+        }
+      ],
+      "edges": [
+        {
+          "fromId": "module:src/products/products.ts",
+          "toId": "new:src/products/discount.ts",
+          "kind": "imports",
+          "change": "added"
+        }
+      ]
+    },
+    "actualGraphChanges": {
+      "nodes": [
+        {
+          "id": "module:src/products/discount.ts",
+          "kind": "module",
+          "label": "discount",
+          "parentId": "feature:Catalog",
+          "path": "src/products/discount.ts",
+          "change": "added"
+        },
+        {
+          "id": "fn:src/products/discount.ts#discountedCents",
+          "kind": "function",
+          "label": "discountedCents",
+          "parentId": "module:src/products/discount.ts",
+          "change": "added"
+        },
+        {
+          "id": "module:src/products/products.ts",
+          "kind": "module",
+          "label": "Products",
+          "parentId": "feature:Catalog",
+          "path": "src/products/products.ts",
+          "change": "modified"
+        },
+        {
+          "id": "fn:src/products/products.ts#discountedPrice",
+          "kind": "function",
+          "label": "discountedPrice",
+          "parentId": "module:src/products/products.ts",
+          "change": "added"
+        }
+      ],
+      "edges": [
+        {
+          "fromId": "module:src/products/products.ts",
+          "toId": "module:src/products/discount.ts",
+          "kind": "imports",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/products/products.ts#discountedPrice",
+          "toId": "fn:src/products/products.ts#getProduct",
+          "kind": "calls",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/products/products.ts#discountedPrice",
+          "toId": "fn:src/products/discount.ts#discountedCents",
+          "kind": "calls",
+          "change": "added"
+        }
+      ]
+    },
+    "discrepancies": [],
+    "candidateDiagnostics": [
+      {
+        "id": "diag:6c5b182c20",
+        "category": "code",
+        "severity": "error",
+        "rule": "behavior-check-failed",
+        "message": "Behavior check failed: 10% discount is rounded down to whole cents",
+        "moduleId": "module:src/products/products.ts",
+        "nodeId": "module:src/products/products.ts",
+        "span": null,
+        "evidence": [
+          {
+            "check": "10% discount is rounded down to whole cents",
+            "code": null,
+            "message": "Expected values to be strictly equal:\n\n94 !== 95\n (expected 95, actual 94)"
+          }
+        ],
+        "causeStatus": "suspected",
+        "coverageLimit": false,
+        "affectedNodeIds": [
+          "module:src/cart/cart.ts",
+          "module:src/payment/payment.ts"
+        ],
+        "impactPaths": [
+          {
+            "affectedNodeId": "module:src/cart/cart.ts",
+            "edges": [
+              {
+                "fromId": "module:src/cart/cart.ts",
+                "toId": "module:src/products/products.ts",
+                "kind": "imports"
+              }
+            ]
+          },
+          {
+            "affectedNodeId": "module:src/payment/payment.ts",
+            "edges": [
+              {
+                "fromId": "module:src/payment/payment.ts",
+                "toId": "module:src/cart/cart.ts",
+                "kind": "imports"
+              },
+              {
+                "fromId": "module:src/cart/cart.ts",
+                "toId": "module:src/products/products.ts",
+                "kind": "imports"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "checks": [
+      {
+        "id": "check:compile",
+        "name": "TypeScript 6.0.3 type check",
+        "kind": "compile",
+        "scope": "project",
+        "nodeIds": [],
+        "status": "passed",
+        "detail": "No errors",
+        "origin": "compiler"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/auth.test.ts",
+        "id": "check:__checks__/baseline/auth.test.ts#login with valid credentials returns a session for the user",
+        "name": "login with valid credentials returns a session for the user",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/auth.test.ts",
+        "id": "check:__checks__/baseline/auth.test.ts#login with a wrong password is rejected",
+        "name": "login with a wrong password is rejected",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/auth.test.ts",
+        "id": "check:__checks__/baseline/auth.test.ts#an expired session is rejected",
+        "name": "an expired session is rejected",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/cart.test.ts",
+        "id": "check:__checks__/baseline/cart.test.ts#cart total sums line prices for a signed-in user",
+        "name": "cart total sums line prices for a signed-in user",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/cart.test.ts",
+        "id": "check:__checks__/baseline/cart.test.ts#cart rejects an invalid session",
+        "name": "cart rejects an invalid session",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts",
+          "module:src/payment/payment.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/payment.test.ts",
+        "id": "check:__checks__/baseline/payment.test.ts#checkout charges the cart total and empties the cart",
+        "name": "checkout charges the cart total and empties the cart",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts",
+          "module:src/payment/payment.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/payment.test.ts",
+        "id": "check:__checks__/baseline/payment.test.ts#checkout rejects an invalid session",
+        "name": "checkout rejects an invalid session",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/products/products.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/products.test.ts",
+        "id": "check:__checks__/baseline/products.test.ts#catalog lists three products",
+        "name": "catalog lists three products",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/products/products.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/products.test.ts",
+        "id": "check:__checks__/baseline/products.test.ts#stock reservation never goes below zero",
+        "name": "stock reservation never goes below zero",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/profile/profile.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/profile.test.ts",
+        "id": "check:__checks__/baseline/profile.test.ts#profile returns the signed-in user",
+        "name": "profile returns the signed-in user",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/profile/profile.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/profile.test.ts",
+        "id": "check:__checks__/baseline/profile.test.ts#profile rejects an invalid session",
+        "name": "profile rejects an invalid session",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/products/discount.ts",
+          "module:src/products/products.ts"
+        ],
+        "origin": "generated",
+        "file": "__checks__/generated/prop-a3c530a7b4-discount.test.ts",
+        "id": "check:__checks__/generated/prop-a3c530a7b4-discount.test.ts#10% discount is rounded down to whole cents",
+        "name": "10% discount is rounded down to whole cents",
+        "status": "failed",
+        "detail": "Expected values to be strictly equal:\n\n94 !== 95\n",
+        "expected": 95,
+        "actual": 94
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/products/discount.ts",
+          "module:src/products/products.ts"
+        ],
+        "origin": "generated",
+        "file": "__checks__/generated/prop-a3c530a7b4-discount.test.ts",
+        "id": "check:__checks__/generated/prop-a3c530a7b4-discount.test.ts#catalog prices expose the discount",
+        "name": "catalog prices expose the discount",
+        "status": "passed",
+        "detail": "Passed"
+      }
+    ],
+    "activity": [
+      {
+        "stage": "context",
+        "status": "completed",
+        "summary": "Assembled scoped context: host Products, 1 neighbor module(s), 3 requirement(s)."
+      },
+      {
+        "stage": "generate",
+        "status": "completed",
+        "summary": "Used the recorded example for this revision (labeled Recorded example). Reason: Live AI is not configured (set AI_API_KEY)."
+      },
+      {
+        "stage": "plan",
+        "status": "planned",
+        "summary": "Create src/products/discount.ts with discountedCents."
+      },
+      {
+        "stage": "plan",
+        "status": "planned",
+        "summary": "Expose discountedPrice from Products."
+      },
+      {
+        "stage": "plan",
+        "status": "planned",
+        "summary": "Check the rounding examples."
+      },
+      {
+        "stage": "generate",
+        "status": "completed",
+        "summary": "Model produced 2 file edit(s) and 1 test file(s).",
+        "fileRef": "src/products/discount.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Type check: No errors.",
+        "checkRef": "check:compile"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"login with valid credentials returns a session for the user\": passed",
+        "checkRef": "check:__checks__/baseline/auth.test.ts#login with valid credentials returns a session for the user",
+        "fileRef": "__checks__/baseline/auth.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"login with a wrong password is rejected\": passed",
+        "checkRef": "check:__checks__/baseline/auth.test.ts#login with a wrong password is rejected",
+        "fileRef": "__checks__/baseline/auth.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"an expired session is rejected\": passed",
+        "checkRef": "check:__checks__/baseline/auth.test.ts#an expired session is rejected",
+        "fileRef": "__checks__/baseline/auth.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"cart total sums line prices for a signed-in user\": passed",
+        "checkRef": "check:__checks__/baseline/cart.test.ts#cart total sums line prices for a signed-in user",
+        "fileRef": "__checks__/baseline/cart.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"cart rejects an invalid session\": passed",
+        "checkRef": "check:__checks__/baseline/cart.test.ts#cart rejects an invalid session",
+        "fileRef": "__checks__/baseline/cart.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"checkout charges the cart total and empties the cart\": passed",
+        "checkRef": "check:__checks__/baseline/payment.test.ts#checkout charges the cart total and empties the cart",
+        "fileRef": "__checks__/baseline/payment.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"checkout rejects an invalid session\": passed",
+        "checkRef": "check:__checks__/baseline/payment.test.ts#checkout rejects an invalid session",
+        "fileRef": "__checks__/baseline/payment.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"catalog lists three products\": passed",
+        "checkRef": "check:__checks__/baseline/products.test.ts#catalog lists three products",
+        "fileRef": "__checks__/baseline/products.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"stock reservation never goes below zero\": passed",
+        "checkRef": "check:__checks__/baseline/products.test.ts#stock reservation never goes below zero",
+        "fileRef": "__checks__/baseline/products.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"profile returns the signed-in user\": passed",
+        "checkRef": "check:__checks__/baseline/profile.test.ts#profile returns the signed-in user",
+        "fileRef": "__checks__/baseline/profile.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"profile rejects an invalid session\": passed",
+        "checkRef": "check:__checks__/baseline/profile.test.ts#profile rejects an invalid session",
+        "fileRef": "__checks__/baseline/profile.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "failed",
+        "summary": "Generated check \"10% discount is rounded down to whole cents\": failed — Expected values to be strictly equal:",
+        "checkRef": "check:__checks__/generated/prop-a3c530a7b4-discount.test.ts#10% discount is rounded down to whole cents",
+        "fileRef": "__checks__/generated/prop-a3c530a7b4-discount.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Generated check \"catalog prices expose the discount\": passed",
+        "checkRef": "check:__checks__/generated/prop-a3c530a7b4-discount.test.ts#catalog prices expose the discount",
+        "fileRef": "__checks__/generated/prop-a3c530a7b4-discount.test.ts"
+      },
+      {
+        "stage": "analyze",
+        "status": "completed",
+        "summary": "Candidate graph: +1 module(s), ~1 modified module(s), +2 function(s), +3/-0 edge(s)."
+      }
+    ],
+    "canApply": false,
+    "blockedReasons": [
+      "1 behavior check(s) failed."
+    ],
+    "prediction": {
+      "question": "Before applying: which existing modules will reach the new module(s) through calls or imports?",
+      "candidateModuleIds": [
+        "module:src/auth/auth.ts",
+        "module:src/cart/cart.ts",
+        "module:src/payment/payment.ts",
+        "module:src/products/products.ts",
+        "module:src/profile/profile.ts"
+      ]
+    },
+    "origin": "recorded",
+    "status": "ready"
+  }
+}

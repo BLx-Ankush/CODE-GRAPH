@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/projects/shop/status",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "projectId": "shop",
+    "revision": "r3",
+    "sourceFingerprint": "sha256:4a513fe929fdc6601d5b99f0c5384fa981e53057ca0789068192f2125703a76e",
+    "workingCopyChanged": true,
+    "projectKind": "sample"
+  }
+}

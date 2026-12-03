@@ -1,0 +1,118 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/shop/options",
+    "body": {
+      "revision": "r1",
+      "moduleId": "module:src/auth/auth.ts",
+      "intent": "create-module",
+      "brief": "Add email-based two-factor authentication without breaking the existing login"
+    }
+  },
+  "status": 200,
+  "response": {
+    "revision": "r1",
+    "origin": "recorded",
+    "recordedBrief": "Add email-based two-factor authentication without breaking the existing login",
+    "fallbackReason": "Live AI is not configured (set AI_API_KEY).",
+    "options": [
+      {
+        "optionId": "opt-9a4c1203ca",
+        "baseRevision": "r1",
+        "intent": "create-module",
+        "moduleId": "module:src/auth/auth.ts",
+        "issueId": null,
+        "brief": "Add email-based two-factor authentication without breaking the existing login",
+        "summary": "Add OTP and Email services and a two-step sign-in in Authentication",
+        "rationale": "Keeps password login intact and adds a separate two-step path, so Cart, Payment and Profile keep authenticating through requireUser unchanged.",
+        "tradeoff": "Adds two new modules and a second sign-in flow that the UI must expose; codes are kept in memory.",
+        "affectedPaths": [
+          "src/auth/otp.ts",
+          "src/notify/email.ts",
+          "src/auth/auth.ts"
+        ],
+        "graphChanges": {
+          "nodes": [
+            {
+              "id": "module:src/auth/auth.ts",
+              "kind": "module",
+              "label": "Authentication",
+              "parentId": "feature:Identity",
+              "change": "modified"
+            },
+            {
+              "id": "fn:src/auth/auth.ts#login",
+              "kind": "function",
+              "label": "login",
+              "parentId": "module:src/auth/auth.ts",
+              "change": "existing"
+            },
+            {
+              "id": "new:src/auth/otp.ts",
+              "kind": "module",
+              "label": "otp",
+              "parentId": null,
+              "path": "src/auth/otp.ts",
+              "change": "added"
+            },
+            {
+              "id": "new:src/notify/email.ts",
+              "kind": "module",
+              "label": "email",
+              "parentId": null,
+              "path": "src/notify/email.ts",
+              "change": "added"
+            },
+            {
+              "id": "new:src/auth/otp.ts#verifyOtp",
+              "kind": "function",
+              "label": "verifyOtp",
+              "parentId": "new:src/auth/otp.ts",
+              "path": "src/auth/otp.ts",
+              "change": "added"
+            },
+            {
+              "id": "new:src/auth/auth.ts#startTwoFactorLogin",
+              "kind": "function",
+              "label": "startTwoFactorLogin",
+              "parentId": "module:src/auth/auth.ts",
+              "path": "src/auth/auth.ts",
+              "change": "added"
+            }
+          ],
+          "edges": [
+            {
+              "fromId": "module:src/auth/auth.ts",
+              "toId": "new:src/auth/otp.ts",
+              "kind": "imports",
+              "change": "added"
+            },
+            {
+              "fromId": "module:src/auth/auth.ts",
+              "toId": "new:src/notify/email.ts",
+              "kind": "imports",
+              "change": "added"
+            }
+          ]
+        },
+        "suggestedChecks": [
+          "Password login still returns a valid session",
+          "The emailed code completes sign-in",
+          "A wrong code is rejected",
+          "An expired code is rejected"
+        ],
+        "origin": "recorded"
+      }
+    ],
+    "context": {
+      "moduleId": "module:src/auth/auth.ts",
+      "neighborModuleIds": [
+        "module:src/cart/cart.ts",
+        "module:src/payment/payment.ts",
+        "module:src/profile/profile.ts"
+      ],
+      "requirements": 3,
+      "issueId": null
+    }
+  }
+}

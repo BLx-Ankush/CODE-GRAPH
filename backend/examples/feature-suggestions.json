@@ -1,0 +1,50 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/shop/feature-suggestions",
+    "body": {
+      "revision": "r1"
+    }
+  },
+  "status": 200,
+  "response": {
+    "revision": "r1",
+    "origin": "recorded",
+    "fallbackReason": "Live AI is not configured (set AI_API_KEY).",
+    "note": "Suggestions only. They do not change feature membership, issue counts or coverage.",
+    "features": [
+      {
+        "name": "Sign-in",
+        "description": "Credential check and session tokens in Authentication.",
+        "moduleIds": [
+          "module:src/auth/auth.ts"
+        ]
+      },
+      {
+        "name": "Shopping",
+        "description": "Browsing products and building a cart.",
+        "moduleIds": [
+          "module:src/products/products.ts",
+          "module:src/cart/cart.ts"
+        ]
+      },
+      {
+        "name": "Checkout payment",
+        "description": "Charging the cart total and issuing a receipt.",
+        "moduleIds": [
+          "module:src/payment/payment.ts",
+          "module:src/cart/cart.ts",
+          "module:src/auth/auth.ts"
+        ]
+      },
+      {
+        "name": "Account",
+        "description": "Reading and updating the signed-in profile.",
+        "moduleIds": [
+          "module:src/profile/profile.ts",
+          "module:src/auth/auth.ts"
+        ]
+      }
+    ]
+  }
+}

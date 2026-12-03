@@ -1,0 +1,73 @@
+import path from 'node:path';
+import { ApiError } from '../errors.js';
+import { config } from '../config.js';
+import type { SourceFile } from '../types.js';
+
+const EXCLUDED_DIRS = new Set(['node_modules', 'dist', 'build', 'out', '.git', '.svn', '.hg', 'coverage', 'brain', '.next', '.turbo', '.cache', '__checks__', '.vscode', '.idea']);
+const SECRET = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|pfx)|id_rsa.*|\.npmrc)$/i;
+const ACCEPTED = /\.(ts|tsx|mts|cts)$/i;
+const CONFIG = /(^|\/)(tsconfig[^/]*\.json|package\.json|codegraph\.json)$/i;
+
+export function normalizePath(raw: string): string {
+  if (typeof raw !== 'string' || raw.length === 0) throw bad(`Empty path`);
+  if (raw.includes('\0')) throw bad(`Path contains a null byte: ${JSON.stringify(raw)}`);
+  const slashed = raw.replace(/\\/g, '/');
+  if (slashed.startsWith('/') || /^[a-zA-Z]:/.test(slashed) || slashed.startsWith('//')) throw bad(`Absolute paths are not allowed: ${raw}`);
+  const norm = path.posix.normalize(slashed).replace(/^(\.\/)+/, '');
+  if (norm === '.' || norm === '' || norm.split('/').includes('..')) throw bad(`Path escapes the project folder: ${raw}`);
+  return norm.replace(/\/$/, '');
+}
+
+const bad = (m: string) => new ApiError(400, 'INVALID_IMPORT', m);
+
+export function classify(p: string): 'accept' | 'excluded' | 'secret' | 'unsupported' {
+  const parts = p.split('/');
+  if (parts.slice(0, -1).some((d) => EXCLUDED_DIRS.has(d))) return 'excluded';
+  if (SECRET.test(p)) return 'secret';
+  if (ACCEPTED.test(p) || CONFIG.test(p)) return 'accept';
+  return 'unsupported';
+}
+
+export interface FilteredInput {
+  files: SourceFile[];
+  skipped: { path: string; reason: string }[];
+}
+
+export function filterInput(input: { path: string; content: string }[], stripRoot = false): FilteredInput {
+  if (!Array.isArray(input) || input.length === 0) throw new ApiError(400, 'EMPTY_PROJECT', 'No files were submitted. Select a folder containing TypeScript sources.');
+  let entries = input.map((f) => {
+    if (!f || typeof f.content !== 'string') throw bad(`File ${JSON.stringify(f?.path)} has no text content`);
+    return { path: normalizePath(f.path), content: f.content.replace(/\r\n/g, '\n') };
+  });
+  if (stripRoot) entries = stripCommonRoot(entries);
+  const seen = new Set<string>();
+  const files: SourceFile[] = [];
+  const skipped: { path: string; reason: string }[] = [];
+  let bytes = 0;
+  for (const e of entries) {
+    const key = e.path.toLowerCase();
+    if (seen.has(key)) throw bad(`Duplicate path after normalization: ${e.path}`);
+    seen.add(key);
+    const c = classify(e.path);
+    if (c !== 'accept') {
+      skipped.push({ path: e.path, reason: c });
+      continue;
+    }
+    bytes += Buffer.byteLength(e.content, 'utf8');
+    files.push(e);
+  }
+  if (files.length > config.limits.maxFiles) throw new ApiError(413, 'LIMIT_EXCEEDED', `Too many accepted files (${files.length}). The limit is ${config.limits.maxFiles}. Select a smaller folder or remove generated sources.`);
+  if (bytes > config.limits.maxBytes) throw new ApiError(413, 'LIMIT_EXCEEDED', `Accepted files total ${(bytes / 1048576).toFixed(1)} MiB. The limit is 10 MiB.`);
+  if (!files.some((f) => ACCEPTED.test(f.path) && !f.path.endsWith('.d.ts'))) throw new ApiError(400, 'EMPTY_PROJECT', 'The selection contains no TypeScript source files (.ts, .tsx, .mts, .cts).');
+  files.sort((a, b) => (a.path < b.path ? -1 : 1));
+  return { files, skipped };
+}
+
+function stripCommonRoot(entries: SourceFile[]): SourceFile[] {
+  const root = entries[0].path.split('/')[0];
+  if (!entries.every((e) => e.path.startsWith(root + '/'))) return entries;
+  return entries.map((e) => ({ ...e, path: e.path.slice(root.length + 1) }));
+}
+
+export const isTestPath = (p: string) => /(^|\/)(__tests__|tests?|e2e)\//.test(p) || /\.(test|spec)\.[cm]?tsx?$/.test(p);
+export const isSourcePath = (p: string) => ACCEPTED.test(p);

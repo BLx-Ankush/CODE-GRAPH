@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/health",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "status": "ok",
+    "compiler": "typescript 6.0.3",
+    "node": "v22.22.1",
+    "sample": {
+      "projectId": "shop",
+      "activeRevision": "r1",
+      "workingCopyPath": "C:\\Users\\adeep\\AppData\\Local\\Temp\\codegraph-examples-hoMgiR\\projects\\shop\\working"
+    },
+    "ai": {
+      "mode": "recorded",
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "liveConfigured": false
+    },
+    "dataDir": "C:\\Users\\adeep\\AppData\\Local\\Temp\\codegraph-examples-hoMgiR"
+  }
+}

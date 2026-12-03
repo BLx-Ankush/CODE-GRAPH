@@ -1,0 +1,75 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/shop/ask",
+    "body": {
+      "revision": "r1",
+      "nodeId": "fn:src/payment/payment.ts#checkout",
+      "question": "Where does Payment get the amount it charges?"
+    }
+  },
+  "status": 200,
+  "response": {
+    "revision": "r1",
+    "nodeId": "fn:src/payment/payment.ts#checkout",
+    "question": "Where does Payment get the amount it charges?",
+    "answer": "`checkout` does not compute the amount itself. After `requireUser` confirms the session, it calls `cartTotalCents(token)` in Cart and stores the result in `amountCents`. `cartTotalCents` reads the signed-in user's lines through `getCart` and sums `unitPriceCents * quantity`. The unit price was copied from Products when `addToCart` added the line, so later catalog price changes do not alter an existing cart line.",
+    "citations": [
+      {
+        "nodeId": "fn:src/payment/payment.ts#checkout",
+        "label": "checkout",
+        "kind": "function",
+        "span": {
+          "path": "src/payment/payment.ts",
+          "startLine": 21,
+          "endLine": 21
+        },
+        "reason": "amountCents comes from cartTotalCents(token)"
+      },
+      {
+        "nodeId": "fn:src/cart/cart.ts#cartTotalCents",
+        "label": "cartTotalCents",
+        "kind": "function",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 30,
+          "endLine": 33,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "reason": "sums unitPriceCents * quantity over cart lines"
+      },
+      {
+        "nodeId": "fn:src/cart/cart.ts#getCart",
+        "label": "getCart",
+        "kind": "function",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 25,
+          "endLine": 28,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "reason": "loads the lines for the user returned by requireUser"
+      },
+      {
+        "nodeId": "fn:src/cart/cart.ts#addToCart",
+        "label": "addToCart",
+        "kind": "function",
+        "span": {
+          "path": "src/cart/cart.ts",
+          "startLine": 12,
+          "endLine": 23,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "reason": "copies product.priceCents into unitPriceCents"
+      }
+    ],
+    "droppedCitations": [],
+    "missingEvidence": [],
+    "origin": "recorded",
+    "recordedQuestion": "Where does Payment get the amount it charges?",
+    "fallbackReason": "Live AI is not configured (set AI_API_KEY)."
+  }
+}

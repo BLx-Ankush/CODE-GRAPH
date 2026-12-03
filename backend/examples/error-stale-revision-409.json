@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/shop/apply",
+    "body": {
+      "revision": "r1",
+      "proposalId": "prop-2ae7a00f4a",
+      "candidateDigest": "e5f80da57630e38fe2cca89a2d122b76a5252b78e8c5acddd45a22f5f823c733",
+      "requestId": "example-stale"
+    }
+  },
+  "status": 409,
+  "response": {
+    "code": "STALE_REVISION",
+    "message": "Proposal prop-2ae7a00f4a was validated against r4.",
+    "revision": "r4"
+  }
+}

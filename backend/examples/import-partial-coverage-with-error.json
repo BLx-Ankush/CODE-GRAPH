@@ -1,0 +1,345 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/import",
+    "body": {
+      "displayName": "notes-app",
+      "files": [
+        {
+          "path": "notes-app/tsconfig.json",
+          "content": "{ \"compilerOptions\": { \"strict\": true } }"
+        },
+        {
+          "path": "notes-app/src/store.ts",
+          "content": "export const notes: string[] = [];\nexport function save(t: string) {\n  notes.push(t);\n  return notes.length;\n}\n"
+        },
+        {
+          "path": "notes-app/src/add.ts",
+          "content": "import { save } from './store';\nimport chalk from 'chalk';\nexport function add(t: string) {\n  return persist(t.trim());\n}\n"
+        }
+      ],
+      "stripRootFolder": true
+    }
+  },
+  "status": 201,
+  "response": {
+    "schemaVersion": 1,
+    "projectId": "p-52a45402cb",
+    "displayName": "notes-app",
+    "revision": "r1",
+    "sourceFingerprint": "sha256:bc90f73e784037fe8a1f741587724492849694eb16b7800ab3eafa9328ed6446",
+    "publishedAt": "2026-12-03T10:11:30.367Z",
+    "projectKind": "imported",
+    "nodes": [
+      {
+        "id": "app",
+        "kind": "application",
+        "label": "notes-app",
+        "parentId": null,
+        "span": null
+      },
+      {
+        "id": "feature:root",
+        "kind": "feature",
+        "label": "root",
+        "parentId": "app",
+        "span": null
+      },
+      {
+        "id": "module:src/add.ts",
+        "kind": "module",
+        "label": "add",
+        "parentId": "feature:root",
+        "span": {
+          "path": "src/add.ts",
+          "startLine": 1,
+          "endLine": 6
+        },
+        "detail": {
+          "path": "src/add.ts",
+          "contentHash": "2c30186e91"
+        }
+      },
+      {
+        "id": "fn:src/add.ts#add",
+        "kind": "function",
+        "label": "add",
+        "parentId": "module:src/add.ts",
+        "span": {
+          "path": "src/add.ts",
+          "startLine": 3,
+          "endLine": 5,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function add(t: string)",
+          "contentHash": "28961aa3c3"
+        }
+      },
+      {
+        "id": "stmt:src/add.ts#add/0",
+        "kind": "statement",
+        "label": "return persist(t.trim());",
+        "parentId": "fn:src/add.ts#add",
+        "span": {
+          "path": "src/add.ts",
+          "startLine": 4,
+          "endLine": 4,
+          "startColumn": 3,
+          "endColumn": 28
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      },
+      {
+        "id": "module:src/store.ts",
+        "kind": "module",
+        "label": "store",
+        "parentId": "feature:root",
+        "span": {
+          "path": "src/store.ts",
+          "startLine": 1,
+          "endLine": 6
+        },
+        "detail": {
+          "path": "src/store.ts",
+          "contentHash": "d7ca757567"
+        }
+      },
+      {
+        "id": "fn:src/store.ts#save",
+        "kind": "function",
+        "label": "save",
+        "parentId": "module:src/store.ts",
+        "span": {
+          "path": "src/store.ts",
+          "startLine": 2,
+          "endLine": 5,
+          "startColumn": 1,
+          "endColumn": 2
+        },
+        "detail": {
+          "exported": true,
+          "signature": "export function save(t: string)",
+          "contentHash": "33ec15dfd6"
+        }
+      },
+      {
+        "id": "stmt:src/store.ts#save/0",
+        "kind": "statement",
+        "label": "notes.push(t);",
+        "parentId": "fn:src/store.ts#save",
+        "span": {
+          "path": "src/store.ts",
+          "startLine": 3,
+          "endLine": 3,
+          "startColumn": 3,
+          "endColumn": 17
+        },
+        "detail": {
+          "statementKind": "ExpressionStatement"
+        }
+      },
+      {
+        "id": "stmt:src/store.ts#save/1",
+        "kind": "statement",
+        "label": "return notes.length;",
+        "parentId": "fn:src/store.ts#save",
+        "span": {
+          "path": "src/store.ts",
+          "startLine": 4,
+          "endLine": 4,
+          "startColumn": 3,
+          "endColumn": 23
+        },
+        "detail": {
+          "statementKind": "ReturnStatement"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "fromId": "module:src/add.ts",
+        "toId": "module:src/store.ts",
+        "kind": "imports",
+        "span": {
+          "path": "src/add.ts",
+          "startLine": 1,
+          "endLine": 1,
+          "startColumn": 1,
+          "endColumn": 32
+        }
+      }
+    ],
+    "flowEdges": [
+      {
+        "fromId": "stmt:src/store.ts#save/0",
+        "toId": "stmt:src/store.ts#save/1",
+        "kind": "next"
+      }
+    ],
+    "dataFlows": [],
+    "files": [
+      {
+        "path": "src/add.ts",
+        "content": "import { save } from './store';\nimport chalk from 'chalk';\nexport function add(t: string) {\n  return persist(t.trim());\n}\n"
+      },
+      {
+        "path": "src/store.ts",
+        "content": "export const notes: string[] = [];\nexport function save(t: string) {\n  notes.push(t);\n  return notes.length;\n}\n"
+      },
+      {
+        "path": "tsconfig.json",
+        "content": "{ \"compilerOptions\": { \"strict\": true } }"
+      }
+    ],
+    "diagnostics": [
+      {
+        "id": "diag:c41246bf34",
+        "category": "dependency",
+        "severity": "warning",
+        "rule": "missing-module",
+        "message": "Cannot find module 'chalk' or its corresponding type declarations.",
+        "moduleId": "module:src/add.ts",
+        "nodeId": "module:src/add.ts",
+        "span": {
+          "path": "src/add.ts",
+          "startLine": 2,
+          "endLine": 2,
+          "startColumn": 19,
+          "endColumn": 26
+        },
+        "evidence": [
+          {
+            "check": "tsc",
+            "code": "TS2307",
+            "message": "Cannot find module 'chalk' or its corresponding type declarations."
+          }
+        ],
+        "causeStatus": "confirmed",
+        "coverageLimit": true,
+        "affectedNodeIds": [],
+        "impactPaths": []
+      },
+      {
+        "id": "diag:ddee406d7a",
+        "category": "code",
+        "severity": "error",
+        "rule": "unresolved-reference",
+        "message": "Cannot find name 'persist'.",
+        "moduleId": "module:src/add.ts",
+        "nodeId": "stmt:src/add.ts#add/0",
+        "span": {
+          "path": "src/add.ts",
+          "startLine": 4,
+          "endLine": 4,
+          "startColumn": 10,
+          "endColumn": 17
+        },
+        "evidence": [
+          {
+            "check": "tsc",
+            "code": "TS2304",
+            "message": "Cannot find name 'persist'."
+          },
+          {
+            "check": "reference-check",
+            "code": null,
+            "message": "Call target 'persist' does not resolve to any declaration in scope."
+          }
+        ],
+        "causeStatus": "confirmed",
+        "coverageLimit": false,
+        "affectedNodeIds": [],
+        "impactPaths": []
+      }
+    ],
+    "buildStatus": "failed",
+    "checks": [
+      {
+        "id": "check:compile",
+        "name": "TypeScript 6.0.3 type check",
+        "kind": "compile",
+        "scope": "project",
+        "nodeIds": [],
+        "status": "failed",
+        "detail": "1 error(s)",
+        "origin": "compiler"
+      }
+    ],
+    "health": {
+      "module:src/add.ts": {
+        "label": "Error",
+        "errors": 1,
+        "warnings": 1,
+        "diagnosticIds": [
+          "diag:c41246bf34",
+          "diag:ddee406d7a"
+        ],
+        "affectedBy": []
+      },
+      "module:src/store.ts": {
+        "label": "Unchecked",
+        "errors": 0,
+        "warnings": 0,
+        "diagnosticIds": [],
+        "affectedBy": []
+      },
+      "fn:src/add.ts#add": {
+        "label": "Error",
+        "errors": 1,
+        "warnings": 0,
+        "diagnosticIds": [
+          "diag:ddee406d7a"
+        ],
+        "affectedBy": []
+      },
+      "feature:root": {
+        "label": "Error",
+        "errors": 1,
+        "warnings": 1,
+        "diagnosticIds": [
+          "diag:c41246bf34",
+          "diag:ddee406d7a"
+        ],
+        "affectedBy": []
+      },
+      "app": {
+        "label": "Build failed",
+        "errors": 1,
+        "warnings": 1,
+        "diagnosticIds": [
+          "diag:c41246bf34",
+          "diag:ddee406d7a"
+        ],
+        "affectedBy": []
+      }
+    },
+    "historyPath": "brain/history.md",
+    "coverage": {
+      "status": "partial",
+      "reasons": [
+        "Missing declarations for external package 'chalk'."
+      ],
+      "notes": []
+    },
+    "capabilities": {
+      "analyze": true,
+      "navigate": true,
+      "explore": false,
+      "suggest": false,
+      "preview": false,
+      "apply": true,
+      "reset": false,
+      "createModule": false
+    },
+    "ai": {
+      "mode": "recorded",
+      "liveConfigured": false,
+      "recordedAvailable": false
+    }
+  }
+}

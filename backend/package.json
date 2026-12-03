@@ -1,0 +1,26 @@
+{
+  "name": "codegraph-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.6" },
+  "scripts": {
+    "demo": "tsx src/main.ts",
+    "dev": "tsx watch src/main.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "verify:demo": "tsx scripts/verify-demo.ts",
+    "live:smoke": "tsx scripts/live-smoke.ts",
+    "examples": "tsx scripts/export-examples.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "11.2.0",
+    "diff": "8.0.3",
+    "fastify": "5.8.5",
+    "typescript": "6.0.3",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "tsx": "4.21.0"
+  }
+}

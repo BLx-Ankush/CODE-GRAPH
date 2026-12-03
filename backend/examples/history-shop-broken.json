@@ -1,0 +1,151 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/api/v1/projects/shop/history?revision=r4",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "revision": "r4",
+    "path": "brain/history.md",
+    "markdown": "# Project memory · Shop\n\n| Field | Value |\n|---|---|\n| Project | shop (sample) |\n| Revision | r4 |\n| Parent revision | r3 |\n| Source fingerprint | sha256:75004b2509660091ee629502bd8bd70e1c4cfdec187e9453ed2f859f5ae87e20 |\n| Published | 2026-12-03T10:11:29.355Z |\n| Analyzer | TypeScript 6.0.3 |\n| Coverage | complete |\n\n## Revision and architecture\n\n### Features\n\n- **Identity** — Sign-in, sessions and user profiles · modules: Authentication, User Profile\n- **Checkout** — Cart and payment · modules: Cart, Payment\n- **Catalog** — Products and stock · modules: Products\n\n### Modules\n\n#### Authentication · `src/auth/auth.ts`\n\n- Responsibility: Verifies credentials, issues and validates session tokens.\n- Public interface:\n  - `export function hashPassword(password: string): string` (L20)\n  - `export function findUserByEmail(email: string): User | undefined` (L26)\n  - `export function findUserById(id: string): User | undefined` (L30)\n  - `export function login(email: string, password: string, now = Date.now()): string` (L34)\n  - `export function requireUser(token: string, now = Date.now()): User` (L45)\n  - `export function logout(token: string): void` (L53)\n- Depends on: none\n- Used by: Cart, Payment, User Profile\n- Health: Error\n\n#### Cart · `src/cart/cart.ts`\n\n- Responsibility: Per-user cart lines and totals.\n- Public interface:\n  - `export function addToCart(token: string, productId: string, quantity: number): CartLine[]` (L12)\n  - `export function getCart(token: string): CartLine[]` (L25)\n  - `export function cartTotalCents(token: string): number` (L30)\n  - `export function clearCart(userId: string): void` (L35)\n- Depends on: Authentication, Products\n- Used by: Payment\n- Health: Potentially affected\n\n#### Payment · `src/payment/payment.ts`\n\n- Responsibility: Charges the cart total and issues receipts.\n- Public interface:\n  - `export function isValidCard(cardNumber: string): boolean` (L13)\n  - `export function checkout(token: string, cardNumber: string): Receipt` (L18)\n- Depends on: Authentication, Cart\n- Used by: none\n- Health: Potentially affected\n\n#### Products · `src/products/products.ts`\n\n- Responsibility: Product catalog and stock reservation.\n- Public interface:\n  - `export function listProducts(): Product[]` (L14)\n  - `export function getProduct(id: string): Product | undefined` (L18)\n  - `export function reserveStock(id: string, quantity: number): boolean` (L22)\n- Depends on: none\n- Used by: Cart\n- Health: Checks passed\n\n#### User Profile · `src/profile/profile.ts`\n\n- Responsibility: Reads and updates the signed-in user's profile.\n- Public interface:\n  - `export function getProfile(token: string): Profile` (L9)\n  - `export function updateDisplayName(token: string, name: string): Profile` (L14)\n- Depends on: Authentication\n- Used by: none\n- Health: Potentially affected\n\n## Requirements and decisions\n\n- **Requirement** (req-1) · Signing in with a valid email and password returns a session token; invalid credentials are rejected with AuthError. _(origin: sample, since r3)_\n- **Requirement** (req-2) · Sessions expire 30 minutes after login; expired or unknown tokens must be rejected by every module that calls requireUser. _(origin: sample, since r3)_\n- **Decision** (req-3) · Cart, Payment and User Profile authenticate through Authentication.requireUser instead of reading sessions directly. _(origin: sample, since r3)_\n\n## Issues and checks\n\n- Build: failed\n- Open findings: \n  - **error** `diag:bad6977f43` · Authentication · `src/auth/auth.ts:46` · tsc TS2304 + reference-check · Cannot find name 'verifySession'. (confirmed)\n- Behavior checks: 2 passed, 0 failed, 4 skipped\n  - skipped: auth.test.ts — Skipped: depends on Authentication which has compile errors.\n  - skipped: cart.test.ts — Skipped: depends on Authentication which has compile errors.\n  - skipped: payment.test.ts — Skipped: depends on Authentication which has compile errors.\n  - skipped: profile.test.ts — Skipped: depends on Authentication which has compile errors.\n\n## Accepted history\n\n1. **r2 → r3** · reset · 2026-12-03T10:11:29.201Z · Reset to the healthy Shop baseline\n   - Changed files: `src/auth/auth.ts`, `src/auth/otp.ts`, `src/notify/email.ts`\n   - Changed modules: Authentication, otp, email\n   - Checks: 12/12 passed\n2. **r3 → r4** · observed-edit · 2026-12-03T10:11:29.355Z · Observed source edit outside Builder\n   - Changed files: `src/auth/auth.ts`\n   - Changed modules: Authentication\n   - Checks: 2/7 passed\n",
+    "requirements": [
+      {
+        "id": "req-1",
+        "kind": "requirement",
+        "origin": "sample",
+        "text": "Signing in with a valid email and password returns a session token; invalid credentials are rejected with AuthError.",
+        "revision": "r3",
+        "at": "2026-12-03T10:11:29.028Z"
+      },
+      {
+        "id": "req-2",
+        "kind": "requirement",
+        "origin": "sample",
+        "text": "Sessions expire 30 minutes after login; expired or unknown tokens must be rejected by every module that calls requireUser.",
+        "revision": "r3",
+        "at": "2026-12-03T10:11:29.028Z"
+      },
+      {
+        "id": "req-3",
+        "kind": "decision",
+        "origin": "sample",
+        "text": "Cart, Payment and User Profile authenticate through Authentication.requireUser instead of reading sessions directly.",
+        "revision": "r3",
+        "at": "2026-12-03T10:11:29.028Z"
+      }
+    ],
+    "entries": [
+      {
+        "kind": "reset",
+        "summary": "Reset to the healthy Shop baseline",
+        "changedPaths": [
+          "src/auth/auth.ts",
+          "src/auth/otp.ts",
+          "src/notify/email.ts"
+        ],
+        "changedModules": [
+          "Authentication",
+          "otp",
+          "email"
+        ],
+        "checks": [
+          {
+            "name": "TypeScript 6.0.3 type check",
+            "status": "passed"
+          },
+          {
+            "name": "login with valid credentials returns a session for the user",
+            "status": "passed"
+          },
+          {
+            "name": "login with a wrong password is rejected",
+            "status": "passed"
+          },
+          {
+            "name": "an expired session is rejected",
+            "status": "passed"
+          },
+          {
+            "name": "cart total sums line prices for a signed-in user",
+            "status": "passed"
+          },
+          {
+            "name": "cart rejects an invalid session",
+            "status": "passed"
+          },
+          {
+            "name": "checkout charges the cart total and empties the cart",
+            "status": "passed"
+          },
+          {
+            "name": "checkout rejects an invalid session",
+            "status": "passed"
+          },
+          {
+            "name": "catalog lists three products",
+            "status": "passed"
+          },
+          {
+            "name": "stock reservation never goes below zero",
+            "status": "passed"
+          },
+          {
+            "name": "profile returns the signed-in user",
+            "status": "passed"
+          },
+          {
+            "name": "profile rejects an invalid session",
+            "status": "passed"
+          }
+        ],
+        "at": "2026-12-03T10:11:29.201Z",
+        "fromRevision": "r2",
+        "toRevision": "r3"
+      },
+      {
+        "kind": "observed-edit",
+        "summary": "Observed source edit outside Builder",
+        "changedPaths": [
+          "src/auth/auth.ts"
+        ],
+        "changedModules": [
+          "Authentication"
+        ],
+        "checks": [
+          {
+            "name": "TypeScript 6.0.3 type check",
+            "status": "failed"
+          },
+          {
+            "name": "auth.test.ts",
+            "status": "skipped"
+          },
+          {
+            "name": "cart.test.ts",
+            "status": "skipped"
+          },
+          {
+            "name": "payment.test.ts",
+            "status": "skipped"
+          },
+          {
+            "name": "catalog lists three products",
+            "status": "passed"
+          },
+          {
+            "name": "stock reservation never goes below zero",
+            "status": "passed"
+          },
+          {
+            "name": "profile.test.ts",
+            "status": "skipped"
+          }
+        ],
+        "at": "2026-12-03T10:11:29.355Z",
+        "fromRevision": "r3",
+        "toRevision": "r4"
+      }
+    ]
+  }
+}

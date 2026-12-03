@@ -1,0 +1,15 @@
+{
+  "name": "Shop",
+  "features": [
+    { "name": "Identity", "description": "Sign-in, sessions and user profiles", "paths": ["src/auth", "src/profile"] },
+    { "name": "Catalog", "description": "Products and stock", "paths": ["src/products"] },
+    { "name": "Checkout", "description": "Cart and payment", "paths": ["src/cart", "src/payment"] }
+  ],
+  "modules": {
+    "src/auth/auth.ts": { "label": "Authentication", "description": "Verifies credentials, issues and validates session tokens." },
+    "src/products/products.ts": { "label": "Products", "description": "Product catalog and stock reservation." },
+    "src/cart/cart.ts": { "label": "Cart", "description": "Per-user cart lines and totals." },
+    "src/payment/payment.ts": { "label": "Payment", "description": "Charges the cart total and issues receipts." },
+    "src/profile/profile.ts": { "label": "User Profile", "description": "Reads and updates the signed-in user's profile." }
+  }
+}

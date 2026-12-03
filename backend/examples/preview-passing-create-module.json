@@ -1,0 +1,683 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/shop/previews",
+    "body": {
+      "revision": "r1",
+      "optionId": "opt-9a4c1203ca"
+    }
+  },
+  "status": 200,
+  "response": {
+    "proposalId": "prop-9cddd2424e",
+    "optionId": "opt-9a4c1203ca",
+    "baseRevision": "r1",
+    "candidateDigest": "fb74c4262b7aea0ac8f30b62849a682ab1d83c1028ead605b89d250991f1b7ce",
+    "diff": "===================================================================\n--- a/src/auth/auth.ts\n+++ b/src/auth/auth.ts\n@@ -1,4 +1,7 @@\n+import { issueOtp, verifyOtp } from './otp';\n+import { sendEmail } from '../notify/email';\n+\n export interface User {\n   id: string;\n   email: string;\n   name: string;\n@@ -30,19 +33,41 @@\n export function findUserById(id: string): User | undefined {\n   return users.find((u) => u.id === id);\n }\n \n-export function login(email: string, password: string, now = Date.now()): string {\n+function checkCredentials(email: string, password: string): User {\n   const user = findUserByEmail(email);\n   if (!user || user.passwordHash !== hashPassword(password)) {\n     throw new AuthError('Invalid email or password');\n   }\n+  return user;\n+}\n+\n+function issueSession(userId: string, now: number): string {\n   tokenCounter += 1;\n-  const token = `t-${user.id}-${tokenCounter}`;\n-  sessions.set(token, { userId: user.id, expiresAt: now + SESSION_TTL_MS });\n+  const token = `t-${userId}-${tokenCounter}`;\n+  sessions.set(token, { userId, expiresAt: now + SESSION_TTL_MS });\n   return token;\n }\n \n+export function login(email: string, password: string, now = Date.now()): string {\n+  const user = checkCredentials(email, password);\n+  return issueSession(user.id, now);\n+}\n+\n+export function startTwoFactorLogin(email: string, password: string, now = Date.now()): string {\n+  const user = checkCredentials(email, password);\n+  const { challengeId, code } = issueOtp(user.id, now);\n+  sendEmail(user.email, 'Your Shop sign-in code', `Your sign-in code is ${code}. It expires in 5 minutes.`);\n+  return challengeId;\n+}\n+\n+export function completeTwoFactorLogin(challengeId: string, code: string, now = Date.now()): string {\n+  const userId = verifyOtp(challengeId, code, now);\n+  if (!userId) throw new AuthError('Invalid or expired sign-in code');\n+  return issueSession(userId, now);\n+}\n+\n export function verifySession(token: string, now = Date.now()): string | null {\n   const session = sessions.get(token);\n   if (!session) return null;\n   if (session.expiresAt <= now) {\n\n===================================================================\n--- /dev/null\n+++ b/src/auth/otp.ts\n@@ -0,0 +1,39 @@\n+const OTP_TTL_MS = 5 * 60 * 1000;\n+const MAX_ATTEMPTS = 3;\n+\n+interface Challenge {\n+  userId: string;\n+  code: string;\n+  expiresAt: number;\n+  attempts: number;\n+}\n+\n+const challenges = new Map<string, Challenge>();\n+let challengeCounter = 0;\n+\n+export function generateCode(seed: number): string {\n+  return String(100000 + ((seed * 7919 + 17) % 900000));\n+}\n+\n+export function issueOtp(userId: string, now = Date.now()): { challengeId: string; code: string } {\n+  challengeCounter += 1;\n+  const challengeId = `c-${userId}-${challengeCounter}`;\n+  const code = generateCode(now + challengeCounter);\n+  challenges.set(challengeId, { userId, code, expiresAt: now + OTP_TTL_MS, attempts: 0 });\n+  return { challengeId, code };\n+}\n+\n+export function verifyOtp(challengeId: string, code: string, now = Date.now()): string | null {\n+  const challenge = challenges.get(challengeId);\n+  if (!challenge) return null;\n+  if (challenge.expiresAt <= now || challenge.attempts >= MAX_ATTEMPTS) {\n+    challenges.delete(challengeId);\n+    return null;\n+  }\n+  if (challenge.code !== code) {\n+    challenge.attempts += 1;\n+    return null;\n+  }\n+  challenges.delete(challengeId);\n+  return challenge.userId;\n+}\n\n===================================================================\n--- /dev/null\n+++ b/src/notify/email.ts\n@@ -0,0 +1,17 @@\n+export interface EmailMessage {\n+  to: string;\n+  subject: string;\n+  body: string;\n+}\n+\n+const outbox: EmailMessage[] = [];\n+\n+export function sendEmail(to: string, subject: string, body: string): EmailMessage {\n+  const message = { to, subject, body };\n+  outbox.push(message);\n+  return message;\n+}\n+\n+export function sentTo(to: string): EmailMessage[] {\n+  return outbox.filter((m) => m.to === to);\n+}\n",
+    "files": [
+      {
+        "path": "src/auth/auth.ts",
+        "status": "modified",
+        "patch": "===================================================================\n--- a/src/auth/auth.ts\n+++ b/src/auth/auth.ts\n@@ -1,4 +1,7 @@\n+import { issueOtp, verifyOtp } from './otp';\n+import { sendEmail } from '../notify/email';\n+\n export interface User {\n   id: string;\n   email: string;\n   name: string;\n@@ -30,19 +33,41 @@\n export function findUserById(id: string): User | undefined {\n   return users.find((u) => u.id === id);\n }\n \n-export function login(email: string, password: string, now = Date.now()): string {\n+function checkCredentials(email: string, password: string): User {\n   const user = findUserByEmail(email);\n   if (!user || user.passwordHash !== hashPassword(password)) {\n     throw new AuthError('Invalid email or password');\n   }\n+  return user;\n+}\n+\n+function issueSession(userId: string, now: number): string {\n   tokenCounter += 1;\n-  const token = `t-${user.id}-${tokenCounter}`;\n-  sessions.set(token, { userId: user.id, expiresAt: now + SESSION_TTL_MS });\n+  const token = `t-${userId}-${tokenCounter}`;\n+  sessions.set(token, { userId, expiresAt: now + SESSION_TTL_MS });\n   return token;\n }\n \n+export function login(email: string, password: string, now = Date.now()): string {\n+  const user = checkCredentials(email, password);\n+  return issueSession(user.id, now);\n+}\n+\n+export function startTwoFactorLogin(email: string, password: string, now = Date.now()): string {\n+  const user = checkCredentials(email, password);\n+  const { challengeId, code } = issueOtp(user.id, now);\n+  sendEmail(user.email, 'Your Shop sign-in code', `Your sign-in code is ${code}. It expires in 5 minutes.`);\n+  return challengeId;\n+}\n+\n+export function completeTwoFactorLogin(challengeId: string, code: string, now = Date.now()): string {\n+  const userId = verifyOtp(challengeId, code, now);\n+  if (!userId) throw new AuthError('Invalid or expired sign-in code');\n+  return issueSession(userId, now);\n+}\n+\n export function verifySession(token: string, now = Date.now()): string | null {\n   const session = sessions.get(token);\n   if (!session) return null;\n   if (session.expiresAt <= now) {\n"
+      },
+      {
+        "path": "src/auth/otp.ts",
+        "status": "added",
+        "patch": "===================================================================\n--- /dev/null\n+++ b/src/auth/otp.ts\n@@ -0,0 +1,39 @@\n+const OTP_TTL_MS = 5 * 60 * 1000;\n+const MAX_ATTEMPTS = 3;\n+\n+interface Challenge {\n+  userId: string;\n+  code: string;\n+  expiresAt: number;\n+  attempts: number;\n+}\n+\n+const challenges = new Map<string, Challenge>();\n+let challengeCounter = 0;\n+\n+export function generateCode(seed: number): string {\n+  return String(100000 + ((seed * 7919 + 17) % 900000));\n+}\n+\n+export function issueOtp(userId: string, now = Date.now()): { challengeId: string; code: string } {\n+  challengeCounter += 1;\n+  const challengeId = `c-${userId}-${challengeCounter}`;\n+  const code = generateCode(now + challengeCounter);\n+  challenges.set(challengeId, { userId, code, expiresAt: now + OTP_TTL_MS, attempts: 0 });\n+  return { challengeId, code };\n+}\n+\n+export function verifyOtp(challengeId: string, code: string, now = Date.now()): string | null {\n+  const challenge = challenges.get(challengeId);\n+  if (!challenge) return null;\n+  if (challenge.expiresAt <= now || challenge.attempts >= MAX_ATTEMPTS) {\n+    challenges.delete(challengeId);\n+    return null;\n+  }\n+  if (challenge.code !== code) {\n+    challenge.attempts += 1;\n+    return null;\n+  }\n+  challenges.delete(challengeId);\n+  return challenge.userId;\n+}\n"
+      },
+      {
+        "path": "src/notify/email.ts",
+        "status": "added",
+        "patch": "===================================================================\n--- /dev/null\n+++ b/src/notify/email.ts\n@@ -0,0 +1,17 @@\n+export interface EmailMessage {\n+  to: string;\n+  subject: string;\n+  body: string;\n+}\n+\n+const outbox: EmailMessage[] = [];\n+\n+export function sendEmail(to: string, subject: string, body: string): EmailMessage {\n+  const message = { to, subject, body };\n+  outbox.push(message);\n+  return message;\n+}\n+\n+export function sentTo(to: string): EmailMessage[] {\n+  return outbox.filter((m) => m.to === to);\n+}\n"
+      }
+    ],
+    "tests": [
+      {
+        "path": "__checks__/generated/prop-9cddd2424e-twofactor.test.ts",
+        "content": "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { login, requireUser, startTwoFactorLogin, completeTwoFactorLogin, AuthError } from '../../src/auth/auth';\nimport { sentTo } from '../../src/notify/email';\n\nconst latestCode = (email: string) => {\n  const mail = sentTo(email).at(-1);\n  assert.ok(mail, 'an email was sent');\n  const match = /(\\d{6})/.exec(mail.body);\n  assert.ok(match, 'the email contains a 6-digit code');\n  return match[1];\n};\n\ntest('password login keeps working without a second factor', () => {\n  const token = login('asha@shop.dev', 'secret1', 0);\n  assert.equal(requireUser(token, 1000).id, 'u1');\n});\n\ntest('the emailed code completes a two-factor sign-in', () => {\n  const challenge = startTwoFactorLogin('ravi@shop.dev', 'secret2', 10_000);\n  const token = completeTwoFactorLogin(challenge, latestCode('ravi@shop.dev'), 20_000);\n  assert.equal(requireUser(token, 30_000).email, 'ravi@shop.dev');\n});\n\ntest('a wrong code is rejected', () => {\n  const challenge = startTwoFactorLogin('asha@shop.dev', 'secret1', 50_000);\n  assert.throws(() => completeTwoFactorLogin(challenge, '000000', 51_000), AuthError);\n});\n\ntest('an expired code is rejected', () => {\n  const challenge = startTwoFactorLogin('asha@shop.dev', 'secret1', 100_000);\n  const code = latestCode('asha@shop.dev');\n  assert.throws(() => completeTwoFactorLogin(challenge, code, 100_000 + 6 * 60 * 1000), AuthError);\n});\n"
+      }
+    ],
+    "proposedGraphChanges": {
+      "nodes": [
+        {
+          "id": "module:src/auth/auth.ts",
+          "kind": "module",
+          "label": "Authentication",
+          "parentId": "feature:Identity",
+          "change": "modified"
+        },
+        {
+          "id": "fn:src/auth/auth.ts#login",
+          "kind": "function",
+          "label": "login",
+          "parentId": "module:src/auth/auth.ts",
+          "change": "existing"
+        },
+        {
+          "id": "new:src/auth/otp.ts",
+          "kind": "module",
+          "label": "otp",
+          "parentId": null,
+          "path": "src/auth/otp.ts",
+          "change": "added"
+        },
+        {
+          "id": "new:src/notify/email.ts",
+          "kind": "module",
+          "label": "email",
+          "parentId": null,
+          "path": "src/notify/email.ts",
+          "change": "added"
+        },
+        {
+          "id": "new:src/auth/otp.ts#verifyOtp",
+          "kind": "function",
+          "label": "verifyOtp",
+          "parentId": "new:src/auth/otp.ts",
+          "path": "src/auth/otp.ts",
+          "change": "added"
+        },
+        {
+          "id": "new:src/auth/auth.ts#startTwoFactorLogin",
+          "kind": "function",
+          "label": "startTwoFactorLogin",
+          "parentId": "module:src/auth/auth.ts",
+          "path": "src/auth/auth.ts",
+          "change": "added"
+        }
+      ],
+      "edges": [
+        {
+          "fromId": "module:src/auth/auth.ts",
+          "toId": "new:src/auth/otp.ts",
+          "kind": "imports",
+          "change": "added"
+        },
+        {
+          "fromId": "module:src/auth/auth.ts",
+          "toId": "new:src/notify/email.ts",
+          "kind": "imports",
+          "change": "added"
+        }
+      ]
+    },
+    "actualGraphChanges": {
+      "nodes": [
+        {
+          "id": "module:src/auth/auth.ts",
+          "kind": "module",
+          "label": "Authentication",
+          "parentId": "feature:Identity",
+          "path": "src/auth/auth.ts",
+          "change": "modified"
+        },
+        {
+          "id": "fn:src/auth/auth.ts#checkCredentials",
+          "kind": "function",
+          "label": "checkCredentials",
+          "parentId": "module:src/auth/auth.ts",
+          "change": "added"
+        },
+        {
+          "id": "fn:src/auth/auth.ts#issueSession",
+          "kind": "function",
+          "label": "issueSession",
+          "parentId": "module:src/auth/auth.ts",
+          "change": "added"
+        },
+        {
+          "id": "fn:src/auth/auth.ts#login",
+          "kind": "function",
+          "label": "login",
+          "parentId": "module:src/auth/auth.ts",
+          "change": "modified"
+        },
+        {
+          "id": "fn:src/auth/auth.ts#startTwoFactorLogin",
+          "kind": "function",
+          "label": "startTwoFactorLogin",
+          "parentId": "module:src/auth/auth.ts",
+          "change": "added"
+        },
+        {
+          "id": "fn:src/auth/auth.ts#completeTwoFactorLogin",
+          "kind": "function",
+          "label": "completeTwoFactorLogin",
+          "parentId": "module:src/auth/auth.ts",
+          "change": "added"
+        },
+        {
+          "id": "module:src/auth/otp.ts",
+          "kind": "module",
+          "label": "otp",
+          "parentId": "feature:Identity",
+          "path": "src/auth/otp.ts",
+          "change": "added"
+        },
+        {
+          "id": "fn:src/auth/otp.ts#generateCode",
+          "kind": "function",
+          "label": "generateCode",
+          "parentId": "module:src/auth/otp.ts",
+          "change": "added"
+        },
+        {
+          "id": "fn:src/auth/otp.ts#issueOtp",
+          "kind": "function",
+          "label": "issueOtp",
+          "parentId": "module:src/auth/otp.ts",
+          "change": "added"
+        },
+        {
+          "id": "fn:src/auth/otp.ts#verifyOtp",
+          "kind": "function",
+          "label": "verifyOtp",
+          "parentId": "module:src/auth/otp.ts",
+          "change": "added"
+        },
+        {
+          "id": "module:src/notify/email.ts",
+          "kind": "module",
+          "label": "email",
+          "parentId": "feature:notify",
+          "path": "src/notify/email.ts",
+          "change": "added"
+        },
+        {
+          "id": "fn:src/notify/email.ts#sendEmail",
+          "kind": "function",
+          "label": "sendEmail",
+          "parentId": "module:src/notify/email.ts",
+          "change": "added"
+        },
+        {
+          "id": "fn:src/notify/email.ts#sentTo",
+          "kind": "function",
+          "label": "sentTo",
+          "parentId": "module:src/notify/email.ts",
+          "change": "added"
+        }
+      ],
+      "edges": [
+        {
+          "fromId": "module:src/auth/auth.ts",
+          "toId": "module:src/auth/otp.ts",
+          "kind": "imports",
+          "change": "added"
+        },
+        {
+          "fromId": "module:src/auth/auth.ts",
+          "toId": "module:src/notify/email.ts",
+          "kind": "imports",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#checkCredentials",
+          "toId": "fn:src/auth/auth.ts#findUserByEmail",
+          "kind": "calls",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#checkCredentials",
+          "toId": "fn:src/auth/auth.ts#hashPassword",
+          "kind": "calls",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#login",
+          "toId": "fn:src/auth/auth.ts#checkCredentials",
+          "kind": "calls",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#login",
+          "toId": "fn:src/auth/auth.ts#issueSession",
+          "kind": "calls",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#startTwoFactorLogin",
+          "toId": "fn:src/auth/auth.ts#checkCredentials",
+          "kind": "calls",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#startTwoFactorLogin",
+          "toId": "fn:src/auth/otp.ts#issueOtp",
+          "kind": "calls",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#startTwoFactorLogin",
+          "toId": "fn:src/notify/email.ts#sendEmail",
+          "kind": "calls",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#completeTwoFactorLogin",
+          "toId": "fn:src/auth/otp.ts#verifyOtp",
+          "kind": "calls",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#completeTwoFactorLogin",
+          "toId": "fn:src/auth/auth.ts#issueSession",
+          "kind": "calls",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/otp.ts#issueOtp",
+          "toId": "fn:src/auth/otp.ts#generateCode",
+          "kind": "calls",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#login",
+          "toId": "fn:src/auth/auth.ts#findUserByEmail",
+          "kind": "calls",
+          "change": "removed"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#login",
+          "toId": "fn:src/auth/auth.ts#hashPassword",
+          "kind": "calls",
+          "change": "removed"
+        }
+      ]
+    },
+    "discrepancies": [],
+    "candidateDiagnostics": [],
+    "checks": [
+      {
+        "id": "check:compile",
+        "name": "TypeScript 6.0.3 type check",
+        "kind": "compile",
+        "scope": "project",
+        "nodeIds": [],
+        "status": "passed",
+        "detail": "No errors",
+        "origin": "compiler"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/auth.test.ts",
+        "id": "check:__checks__/baseline/auth.test.ts#login with valid credentials returns a session for the user",
+        "name": "login with valid credentials returns a session for the user",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/auth.test.ts",
+        "id": "check:__checks__/baseline/auth.test.ts#login with a wrong password is rejected",
+        "name": "login with a wrong password is rejected",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/auth.test.ts",
+        "id": "check:__checks__/baseline/auth.test.ts#an expired session is rejected",
+        "name": "an expired session is rejected",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/cart.test.ts",
+        "id": "check:__checks__/baseline/cart.test.ts#cart total sums line prices for a signed-in user",
+        "name": "cart total sums line prices for a signed-in user",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/cart.test.ts",
+        "id": "check:__checks__/baseline/cart.test.ts#cart rejects an invalid session",
+        "name": "cart rejects an invalid session",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts",
+          "module:src/payment/payment.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/payment.test.ts",
+        "id": "check:__checks__/baseline/payment.test.ts#checkout charges the cart total and empties the cart",
+        "name": "checkout charges the cart total and empties the cart",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts",
+          "module:src/payment/payment.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/payment.test.ts",
+        "id": "check:__checks__/baseline/payment.test.ts#checkout rejects an invalid session",
+        "name": "checkout rejects an invalid session",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/products/products.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/products.test.ts",
+        "id": "check:__checks__/baseline/products.test.ts#catalog lists three products",
+        "name": "catalog lists three products",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/products/products.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/products.test.ts",
+        "id": "check:__checks__/baseline/products.test.ts#stock reservation never goes below zero",
+        "name": "stock reservation never goes below zero",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/profile/profile.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/profile.test.ts",
+        "id": "check:__checks__/baseline/profile.test.ts#profile returns the signed-in user",
+        "name": "profile returns the signed-in user",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/profile/profile.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/profile.test.ts",
+        "id": "check:__checks__/baseline/profile.test.ts#profile rejects an invalid session",
+        "name": "profile rejects an invalid session",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/notify/email.ts"
+        ],
+        "origin": "generated",
+        "file": "__checks__/generated/prop-9cddd2424e-twofactor.test.ts",
+        "id": "check:__checks__/generated/prop-9cddd2424e-twofactor.test.ts#password login keeps working without a second factor",
+        "name": "password login keeps working without a second factor",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/notify/email.ts"
+        ],
+        "origin": "generated",
+        "file": "__checks__/generated/prop-9cddd2424e-twofactor.test.ts",
+        "id": "check:__checks__/generated/prop-9cddd2424e-twofactor.test.ts#the emailed code completes a two-factor sign-in",
+        "name": "the emailed code completes a two-factor sign-in",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/notify/email.ts"
+        ],
+        "origin": "generated",
+        "file": "__checks__/generated/prop-9cddd2424e-twofactor.test.ts",
+        "id": "check:__checks__/generated/prop-9cddd2424e-twofactor.test.ts#a wrong code is rejected",
+        "name": "a wrong code is rejected",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/notify/email.ts"
+        ],
+        "origin": "generated",
+        "file": "__checks__/generated/prop-9cddd2424e-twofactor.test.ts",
+        "id": "check:__checks__/generated/prop-9cddd2424e-twofactor.test.ts#an expired code is rejected",
+        "name": "an expired code is rejected",
+        "status": "passed",
+        "detail": "Passed"
+      }
+    ],
+    "activity": [
+      {
+        "stage": "context",
+        "status": "completed",
+        "summary": "Assembled scoped context: host Authentication, 3 neighbor module(s), 3 requirement(s)."
+      },
+      {
+        "stage": "generate",
+        "status": "completed",
+        "summary": "Used the recorded example for this revision (labeled Recorded example). Reason: Live AI is not configured (set AI_API_KEY)."
+      },
+      {
+        "stage": "plan",
+        "status": "planned",
+        "summary": "Create OtpService in src/auth/otp.ts with issueOtp and verifyOtp (5-minute expiry, 3 attempts)."
+      },
+      {
+        "stage": "plan",
+        "status": "planned",
+        "summary": "Create EmailService in src/notify/email.ts with an in-memory outbox."
+      },
+      {
+        "stage": "plan",
+        "status": "planned",
+        "summary": "Extract checkCredentials and issueSession inside Authentication so login and the new flow share them."
+      },
+      {
+        "stage": "plan",
+        "status": "planned",
+        "summary": "Add startTwoFactorLogin and completeTwoFactorLogin to Authentication."
+      },
+      {
+        "stage": "plan",
+        "status": "planned",
+        "summary": "Add checks for password login, a correct code, a wrong code and an expired code."
+      },
+      {
+        "stage": "generate",
+        "status": "completed",
+        "summary": "Model produced 3 file edit(s) and 1 test file(s).",
+        "fileRef": "src/auth/otp.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Type check: No errors.",
+        "checkRef": "check:compile"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"login with valid credentials returns a session for the user\": passed",
+        "checkRef": "check:__checks__/baseline/auth.test.ts#login with valid credentials returns a session for the user",
+        "fileRef": "__checks__/baseline/auth.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"login with a wrong password is rejected\": passed",
+        "checkRef": "check:__checks__/baseline/auth.test.ts#login with a wrong password is rejected",
+        "fileRef": "__checks__/baseline/auth.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"an expired session is rejected\": passed",
+        "checkRef": "check:__checks__/baseline/auth.test.ts#an expired session is rejected",
+        "fileRef": "__checks__/baseline/auth.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"cart total sums line prices for a signed-in user\": passed",
+        "checkRef": "check:__checks__/baseline/cart.test.ts#cart total sums line prices for a signed-in user",
+        "fileRef": "__checks__/baseline/cart.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"cart rejects an invalid session\": passed",
+        "checkRef": "check:__checks__/baseline/cart.test.ts#cart rejects an invalid session",
+        "fileRef": "__checks__/baseline/cart.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"checkout charges the cart total and empties the cart\": passed",
+        "checkRef": "check:__checks__/baseline/payment.test.ts#checkout charges the cart total and empties the cart",
+        "fileRef": "__checks__/baseline/payment.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"checkout rejects an invalid session\": passed",
+        "checkRef": "check:__checks__/baseline/payment.test.ts#checkout rejects an invalid session",
+        "fileRef": "__checks__/baseline/payment.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"catalog lists three products\": passed",
+        "checkRef": "check:__checks__/baseline/products.test.ts#catalog lists three products",
+        "fileRef": "__checks__/baseline/products.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"stock reservation never goes below zero\": passed",
+        "checkRef": "check:__checks__/baseline/products.test.ts#stock reservation never goes below zero",
+        "fileRef": "__checks__/baseline/products.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"profile returns the signed-in user\": passed",
+        "checkRef": "check:__checks__/baseline/profile.test.ts#profile returns the signed-in user",
+        "fileRef": "__checks__/baseline/profile.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"profile rejects an invalid session\": passed",
+        "checkRef": "check:__checks__/baseline/profile.test.ts#profile rejects an invalid session",
+        "fileRef": "__checks__/baseline/profile.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Generated check \"password login keeps working without a second factor\": passed",
+        "checkRef": "check:__checks__/generated/prop-9cddd2424e-twofactor.test.ts#password login keeps working without a second factor",
+        "fileRef": "__checks__/generated/prop-9cddd2424e-twofactor.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Generated check \"the emailed code completes a two-factor sign-in\": passed",
+        "checkRef": "check:__checks__/generated/prop-9cddd2424e-twofactor.test.ts#the emailed code completes a two-factor sign-in",
+        "fileRef": "__checks__/generated/prop-9cddd2424e-twofactor.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Generated check \"a wrong code is rejected\": passed",
+        "checkRef": "check:__checks__/generated/prop-9cddd2424e-twofactor.test.ts#a wrong code is rejected",
+        "fileRef": "__checks__/generated/prop-9cddd2424e-twofactor.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Generated check \"an expired code is rejected\": passed",
+        "checkRef": "check:__checks__/generated/prop-9cddd2424e-twofactor.test.ts#an expired code is rejected",
+        "fileRef": "__checks__/generated/prop-9cddd2424e-twofactor.test.ts"
+      },
+      {
+        "stage": "analyze",
+        "status": "completed",
+        "summary": "Candidate graph: +2 module(s), ~1 modified module(s), +9 function(s), +12/-2 edge(s)."
+      }
+    ],
+    "canApply": true,
+    "blockedReasons": [],
+    "prediction": {
+      "question": "Before applying: which existing modules will reach the new module(s) through calls or imports?",
+      "candidateModuleIds": [
+        "module:src/auth/auth.ts",
+        "module:src/cart/cart.ts",
+        "module:src/payment/payment.ts",
+        "module:src/products/products.ts",
+        "module:src/profile/profile.ts"
+      ]
+    },
+    "origin": "recorded",
+    "status": "ready"
+  }
+}

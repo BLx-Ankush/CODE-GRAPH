@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/p-52a45402cb/ask",
+    "body": {
+      "revision": "r1",
+      "nodeId": "module:src/add.ts",
+      "question": "What does add do?"
+    }
+  },
+  "status": 503,
+  "response": {
+    "code": "PROVIDER_UNAVAILABLE",
+    "message": "Live AI is not configured (set AI_API_KEY). No recorded example matches this revision and selection.",
+    "revision": null
+  }
+}

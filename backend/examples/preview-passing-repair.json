@@ -1,0 +1,498 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/api/v1/projects/shop/previews",
+    "body": {
+      "revision": "r4",
+      "optionId": "opt-7eb2068676"
+    }
+  },
+  "status": 200,
+  "response": {
+    "proposalId": "prop-2ae7a00f4a",
+    "optionId": "opt-7eb2068676",
+    "baseRevision": "r4",
+    "candidateDigest": "e5f80da57630e38fe2cca89a2d122b76a5252b78e8c5acddd45a22f5f823c733",
+    "diff": "===================================================================\n--- a/src/auth/auth.ts\n+++ b/src/auth/auth.ts\n@@ -1,4 +1,6 @@\n+import { createSession, verifySession, endSession } from './session';\n+\n export interface User {\n   id: string;\n   email: string;\n   name: string;\n@@ -6,18 +8,13 @@\n }\n \n export class AuthError extends Error {}\n \n-const SESSION_TTL_MS = 30 * 60 * 1000;\n-\n const users: User[] = [\n   { id: 'u1', email: 'asha@shop.dev', name: 'Asha', passwordHash: hashPassword('secret1') },\n   { id: 'u2', email: 'ravi@shop.dev', name: 'Ravi', passwordHash: hashPassword('secret2') },\n ];\n \n-const sessions = new Map<string, { userId: string; expiresAt: number }>();\n-let tokenCounter = 0;\n-\n export function hashPassword(password: string): string {\n   let h = 7;\n   for (const ch of password) h = (h * 31 + ch.charCodeAt(0)) % 1_000_000_007;\n   return `h${h}`;\n@@ -35,12 +32,9 @@\n   const user = findUserByEmail(email);\n   if (!user || user.passwordHash !== hashPassword(password)) {\n     throw new AuthError('Invalid email or password');\n   }\n-  tokenCounter += 1;\n-  const token = `t-${user.id}-${tokenCounter}`;\n-  sessions.set(token, { userId: user.id, expiresAt: now + SESSION_TTL_MS });\n-  return token;\n+  return createSession(user.id, now);\n }\n \n export function requireUser(token: string, now = Date.now()): User {\n   const userId = verifySession(token, now);\n@@ -50,6 +44,6 @@\n   return user;\n }\n \n export function logout(token: string): void {\n-  sessions.delete(token);\n+  endSession(token);\n }\n\n===================================================================\n--- /dev/null\n+++ b/src/auth/session.ts\n@@ -0,0 +1,25 @@\n+const SESSION_TTL_MS = 30 * 60 * 1000;\n+\n+const sessions = new Map<string, { userId: string; expiresAt: number }>();\n+let tokenCounter = 0;\n+\n+export function createSession(userId: string, now = Date.now()): string {\n+  tokenCounter += 1;\n+  const token = `t-${userId}-${tokenCounter}`;\n+  sessions.set(token, { userId, expiresAt: now + SESSION_TTL_MS });\n+  return token;\n+}\n+\n+export function verifySession(token: string, now = Date.now()): string | null {\n+  const session = sessions.get(token);\n+  if (!session) return null;\n+  if (session.expiresAt <= now) {\n+    sessions.delete(token);\n+    return null;\n+  }\n+  return session.userId;\n+}\n+\n+export function endSession(token: string): void {\n+  sessions.delete(token);\n+}\n",
+    "files": [
+      {
+        "path": "src/auth/auth.ts",
+        "status": "modified",
+        "patch": "===================================================================\n--- a/src/auth/auth.ts\n+++ b/src/auth/auth.ts\n@@ -1,4 +1,6 @@\n+import { createSession, verifySession, endSession } from './session';\n+\n export interface User {\n   id: string;\n   email: string;\n   name: string;\n@@ -6,18 +8,13 @@\n }\n \n export class AuthError extends Error {}\n \n-const SESSION_TTL_MS = 30 * 60 * 1000;\n-\n const users: User[] = [\n   { id: 'u1', email: 'asha@shop.dev', name: 'Asha', passwordHash: hashPassword('secret1') },\n   { id: 'u2', email: 'ravi@shop.dev', name: 'Ravi', passwordHash: hashPassword('secret2') },\n ];\n \n-const sessions = new Map<string, { userId: string; expiresAt: number }>();\n-let tokenCounter = 0;\n-\n export function hashPassword(password: string): string {\n   let h = 7;\n   for (const ch of password) h = (h * 31 + ch.charCodeAt(0)) % 1_000_000_007;\n   return `h${h}`;\n@@ -35,12 +32,9 @@\n   const user = findUserByEmail(email);\n   if (!user || user.passwordHash !== hashPassword(password)) {\n     throw new AuthError('Invalid email or password');\n   }\n-  tokenCounter += 1;\n-  const token = `t-${user.id}-${tokenCounter}`;\n-  sessions.set(token, { userId: user.id, expiresAt: now + SESSION_TTL_MS });\n-  return token;\n+  return createSession(user.id, now);\n }\n \n export function requireUser(token: string, now = Date.now()): User {\n   const userId = verifySession(token, now);\n@@ -50,6 +44,6 @@\n   return user;\n }\n \n export function logout(token: string): void {\n-  sessions.delete(token);\n+  endSession(token);\n }\n"
+      },
+      {
+        "path": "src/auth/session.ts",
+        "status": "added",
+        "patch": "===================================================================\n--- /dev/null\n+++ b/src/auth/session.ts\n@@ -0,0 +1,25 @@\n+const SESSION_TTL_MS = 30 * 60 * 1000;\n+\n+const sessions = new Map<string, { userId: string; expiresAt: number }>();\n+let tokenCounter = 0;\n+\n+export function createSession(userId: string, now = Date.now()): string {\n+  tokenCounter += 1;\n+  const token = `t-${userId}-${tokenCounter}`;\n+  sessions.set(token, { userId, expiresAt: now + SESSION_TTL_MS });\n+  return token;\n+}\n+\n+export function verifySession(token: string, now = Date.now()): string | null {\n+  const session = sessions.get(token);\n+  if (!session) return null;\n+  if (session.expiresAt <= now) {\n+    sessions.delete(token);\n+    return null;\n+  }\n+  return session.userId;\n+}\n+\n+export function endSession(token: string): void {\n+  sessions.delete(token);\n+}\n"
+      }
+    ],
+    "tests": [
+      {
+        "path": "__checks__/generated/prop-2ae7a00f4a-session-module.test.ts",
+        "content": "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { createSession, verifySession } from '../../src/auth/session';\nimport { login, requireUser, AuthError } from '../../src/auth/auth';\n\ntest('the Session module issues and verifies tokens', () => {\n  const token = createSession('u1', 0);\n  assert.equal(verifySession(token, 1000), 'u1');\n  assert.equal(verifySession(token, 30 * 60 * 1000), null);\n});\n\ntest('login and requireUser still work through the Session module', () => {\n  const token = login('asha@shop.dev', 'secret1', 0);\n  assert.equal(requireUser(token, 1000).name, 'Asha');\n  assert.throws(() => requireUser('t-unknown', 0), AuthError);\n});\n"
+      }
+    ],
+    "proposedGraphChanges": {
+      "nodes": [
+        {
+          "id": "new:src/auth/session.ts",
+          "kind": "module",
+          "label": "session",
+          "parentId": null,
+          "path": "src/auth/session.ts",
+          "change": "added"
+        },
+        {
+          "id": "module:src/auth/auth.ts",
+          "kind": "module",
+          "label": "Authentication",
+          "parentId": "feature:Identity",
+          "change": "modified"
+        },
+        {
+          "id": "new:src/auth/session.ts#verifySession",
+          "kind": "function",
+          "label": "verifySession",
+          "parentId": "new:src/auth/session.ts",
+          "path": "src/auth/session.ts",
+          "change": "added"
+        },
+        {
+          "id": "module:src/cart/cart.ts",
+          "kind": "module",
+          "label": "Cart",
+          "parentId": "feature:Checkout",
+          "change": "existing"
+        }
+      ],
+      "edges": [
+        {
+          "fromId": "module:src/auth/auth.ts",
+          "toId": "new:src/auth/session.ts",
+          "kind": "imports",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#requireUser",
+          "toId": "new:src/auth/session.ts#verifySession",
+          "kind": "calls",
+          "change": "added"
+        }
+      ]
+    },
+    "actualGraphChanges": {
+      "nodes": [
+        {
+          "id": "module:src/auth/auth.ts",
+          "kind": "module",
+          "label": "Authentication",
+          "parentId": "feature:Identity",
+          "path": "src/auth/auth.ts",
+          "change": "modified"
+        },
+        {
+          "id": "fn:src/auth/auth.ts#login",
+          "kind": "function",
+          "label": "login",
+          "parentId": "module:src/auth/auth.ts",
+          "change": "modified"
+        },
+        {
+          "id": "fn:src/auth/auth.ts#logout",
+          "kind": "function",
+          "label": "logout",
+          "parentId": "module:src/auth/auth.ts",
+          "change": "modified"
+        },
+        {
+          "id": "module:src/auth/session.ts",
+          "kind": "module",
+          "label": "session",
+          "parentId": "feature:Identity",
+          "path": "src/auth/session.ts",
+          "change": "added"
+        },
+        {
+          "id": "fn:src/auth/session.ts#createSession",
+          "kind": "function",
+          "label": "createSession",
+          "parentId": "module:src/auth/session.ts",
+          "change": "added"
+        },
+        {
+          "id": "fn:src/auth/session.ts#verifySession",
+          "kind": "function",
+          "label": "verifySession",
+          "parentId": "module:src/auth/session.ts",
+          "change": "added"
+        },
+        {
+          "id": "fn:src/auth/session.ts#endSession",
+          "kind": "function",
+          "label": "endSession",
+          "parentId": "module:src/auth/session.ts",
+          "change": "added"
+        }
+      ],
+      "edges": [
+        {
+          "fromId": "module:src/auth/auth.ts",
+          "toId": "module:src/auth/session.ts",
+          "kind": "imports",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#login",
+          "toId": "fn:src/auth/session.ts#createSession",
+          "kind": "calls",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#requireUser",
+          "toId": "fn:src/auth/session.ts#verifySession",
+          "kind": "calls",
+          "change": "added"
+        },
+        {
+          "fromId": "fn:src/auth/auth.ts#logout",
+          "toId": "fn:src/auth/session.ts#endSession",
+          "kind": "calls",
+          "change": "added"
+        }
+      ]
+    },
+    "discrepancies": [],
+    "candidateDiagnostics": [],
+    "checks": [
+      {
+        "id": "check:compile",
+        "name": "TypeScript 6.0.3 type check",
+        "kind": "compile",
+        "scope": "project",
+        "nodeIds": [],
+        "status": "passed",
+        "detail": "No errors",
+        "origin": "compiler"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/auth.test.ts",
+        "id": "check:__checks__/baseline/auth.test.ts#login with valid credentials returns a session for the user",
+        "name": "login with valid credentials returns a session for the user",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/auth.test.ts",
+        "id": "check:__checks__/baseline/auth.test.ts#login with a wrong password is rejected",
+        "name": "login with a wrong password is rejected",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/auth.test.ts",
+        "id": "check:__checks__/baseline/auth.test.ts#an expired session is rejected",
+        "name": "an expired session is rejected",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/cart.test.ts",
+        "id": "check:__checks__/baseline/cart.test.ts#cart total sums line prices for a signed-in user",
+        "name": "cart total sums line prices for a signed-in user",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/cart.test.ts",
+        "id": "check:__checks__/baseline/cart.test.ts#cart rejects an invalid session",
+        "name": "cart rejects an invalid session",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts",
+          "module:src/payment/payment.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/payment.test.ts",
+        "id": "check:__checks__/baseline/payment.test.ts#checkout charges the cart total and empties the cart",
+        "name": "checkout charges the cart total and empties the cart",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/cart/cart.ts",
+          "module:src/payment/payment.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/payment.test.ts",
+        "id": "check:__checks__/baseline/payment.test.ts#checkout rejects an invalid session",
+        "name": "checkout rejects an invalid session",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/products/products.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/products.test.ts",
+        "id": "check:__checks__/baseline/products.test.ts#catalog lists three products",
+        "name": "catalog lists three products",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/products/products.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/products.test.ts",
+        "id": "check:__checks__/baseline/products.test.ts#stock reservation never goes below zero",
+        "name": "stock reservation never goes below zero",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/profile/profile.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/profile.test.ts",
+        "id": "check:__checks__/baseline/profile.test.ts#profile returns the signed-in user",
+        "name": "profile returns the signed-in user",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/auth.ts",
+          "module:src/profile/profile.ts"
+        ],
+        "origin": "sample-suite",
+        "file": "__checks__/baseline/profile.test.ts",
+        "id": "check:__checks__/baseline/profile.test.ts#profile rejects an invalid session",
+        "name": "profile rejects an invalid session",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/session.ts",
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "generated",
+        "file": "__checks__/generated/prop-2ae7a00f4a-session-module.test.ts",
+        "id": "check:__checks__/generated/prop-2ae7a00f4a-session-module.test.ts#the Session module issues and verifies tokens",
+        "name": "the Session module issues and verifies tokens",
+        "status": "passed",
+        "detail": "Passed"
+      },
+      {
+        "kind": "behavior",
+        "scope": "node",
+        "nodeIds": [
+          "module:src/auth/session.ts",
+          "module:src/auth/auth.ts"
+        ],
+        "origin": "generated",
+        "file": "__checks__/generated/prop-2ae7a00f4a-session-module.test.ts",
+        "id": "check:__checks__/generated/prop-2ae7a00f4a-session-module.test.ts#login and requireUser still work through the Session module",
+        "name": "login and requireUser still work through the Session module",
+        "status": "passed",
+        "detail": "Passed"
+      }
+    ],
+    "activity": [
+      {
+        "stage": "context",
+        "status": "completed",
+        "summary": "Assembled scoped context: host Authentication, 3 neighbor module(s), 3 requirement(s), selected issue evidence."
+      },
+      {
+        "stage": "generate",
+        "status": "completed",
+        "summary": "Used the recorded example for this revision (labeled Recorded example). Reason: Live AI is not configured (set AI_API_KEY)."
+      },
+      {
+        "stage": "plan",
+        "status": "planned",
+        "summary": "Create src/auth/session.ts owning the session map, createSession, verifySession and endSession."
+      },
+      {
+        "stage": "plan",
+        "status": "planned",
+        "summary": "Make Authentication import the Session module for login, requireUser and logout."
+      },
+      {
+        "stage": "plan",
+        "status": "planned",
+        "summary": "Add checks for the Session module and the unchanged login flow."
+      },
+      {
+        "stage": "generate",
+        "status": "completed",
+        "summary": "Model produced 2 file edit(s) and 1 test file(s).",
+        "fileRef": "src/auth/session.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Type check: No errors.",
+        "checkRef": "check:compile"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"login with valid credentials returns a session for the user\": passed",
+        "checkRef": "check:__checks__/baseline/auth.test.ts#login with valid credentials returns a session for the user",
+        "fileRef": "__checks__/baseline/auth.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"login with a wrong password is rejected\": passed",
+        "checkRef": "check:__checks__/baseline/auth.test.ts#login with a wrong password is rejected",
+        "fileRef": "__checks__/baseline/auth.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"an expired session is rejected\": passed",
+        "checkRef": "check:__checks__/baseline/auth.test.ts#an expired session is rejected",
+        "fileRef": "__checks__/baseline/auth.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"cart total sums line prices for a signed-in user\": passed",
+        "checkRef": "check:__checks__/baseline/cart.test.ts#cart total sums line prices for a signed-in user",
+        "fileRef": "__checks__/baseline/cart.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"cart rejects an invalid session\": passed",
+        "checkRef": "check:__checks__/baseline/cart.test.ts#cart rejects an invalid session",
+        "fileRef": "__checks__/baseline/cart.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"checkout charges the cart total and empties the cart\": passed",
+        "checkRef": "check:__checks__/baseline/payment.test.ts#checkout charges the cart total and empties the cart",
+        "fileRef": "__checks__/baseline/payment.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"checkout rejects an invalid session\": passed",
+        "checkRef": "check:__checks__/baseline/payment.test.ts#checkout rejects an invalid session",
+        "fileRef": "__checks__/baseline/payment.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"catalog lists three products\": passed",
+        "checkRef": "check:__checks__/baseline/products.test.ts#catalog lists three products",
+        "fileRef": "__checks__/baseline/products.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"stock reservation never goes below zero\": passed",
+        "checkRef": "check:__checks__/baseline/products.test.ts#stock reservation never goes below zero",
+        "fileRef": "__checks__/baseline/products.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"profile returns the signed-in user\": passed",
+        "checkRef": "check:__checks__/baseline/profile.test.ts#profile returns the signed-in user",
+        "fileRef": "__checks__/baseline/profile.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Baseline check \"profile rejects an invalid session\": passed",
+        "checkRef": "check:__checks__/baseline/profile.test.ts#profile rejects an invalid session",
+        "fileRef": "__checks__/baseline/profile.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Generated check \"the Session module issues and verifies tokens\": passed",
+        "checkRef": "check:__checks__/generated/prop-2ae7a00f4a-session-module.test.ts#the Session module issues and verifies tokens",
+        "fileRef": "__checks__/generated/prop-2ae7a00f4a-session-module.test.ts"
+      },
+      {
+        "stage": "validate",
+        "status": "completed",
+        "summary": "Generated check \"login and requireUser still work through the Session module\": passed",
+        "checkRef": "check:__checks__/generated/prop-2ae7a00f4a-session-module.test.ts#login and requireUser still work through the Session module",
+        "fileRef": "__checks__/generated/prop-2ae7a00f4a-session-module.test.ts"
+      },
+      {
+        "stage": "analyze",
+        "status": "completed",
+        "summary": "Candidate graph: +1 module(s), ~1 modified module(s), +3 function(s), +4/-0 edge(s)."
+      }
+    ],
+    "canApply": true,
+    "blockedReasons": [],
+    "prediction": null,
+    "origin": "recorded",
+    "status": "ready"
+  }
+}
