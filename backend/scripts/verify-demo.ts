@@ -48,6 +48,7 @@ const unseen = [
 
 await step('Sample opens healthy with real modules, edges, checks and memory', async () => {
   const s = await ok('GET', `${SHOP}/snapshot`);
+  assert.deepEqual(await ok('GET', '/api/health'), await ok('GET', '/health'), 'health is served under /api too (the public prefix on Vercel)');
   assert.equal(s.projectKind, 'sample');
   assert.deepEqual(s.nodes.filter((n: any) => n.kind === 'module').map((n: any) => n.label).sort(), ['Authentication', 'Cart', 'Payment', 'Products', 'User Profile']);
   assert.equal(s.buildStatus, 'passed');

@@ -464,8 +464,8 @@ async function runExample() {
     const routes = s.terminal.join('\n');
     for (const r of ['/options', '/previews', '/apply', '/refresh']) assert(routes.includes(r), `missing ${r}`);
     assert(s.terminal.every((l) => l.startsWith('ok') || l.startsWith('error') || l.startsWith('aborted') || l.startsWith('running')), 'unknown status');
-    const health = s.terminal.filter((l) => l.endsWith(' /health')).length;
-    assert(health <= 1, `/health requested ${health} times at startup`);
+    const health = s.terminal.filter((l) => l.endsWith('/api/health')).length;
+    assert(health === 1, `/api/health requested ${health} times at startup`);
     return `${s.terminal.length} logged requests, all from the client (options, previews, apply, refresh); one startup health check`;
   });
   await check('File structure: open, search, select a file', async () => {

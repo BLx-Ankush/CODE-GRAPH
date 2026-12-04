@@ -98,7 +98,14 @@ export class ApiError extends Error {
   }
 }
 
-export const DEFAULT_BASE_URL = (import.meta.env.VITE_API_BASE as string | undefined) ?? 'http://127.0.0.1:8787';
+/**
+ * Where the backend lives. `VITE_API_BASE` wins, and empty means this page's own origin (behind Vercel's
+ * `/api` rewrite, and under `vercel dev`, which runs Vite in `--mode vercel`). Otherwise the dev server talks
+ * to the local backend and a production build to its own origin.
+ */
+const configuredBase = import.meta.env.VITE_API_BASE as string | undefined;
+const ownOrigin = () => (typeof window !== 'undefined' ? window.location.origin : '');
+export const DEFAULT_BASE_URL = (configuredBase !== undefined ? configuredBase.trim() || ownOrigin() : import.meta.env.DEV ? 'http://127.0.0.1:8787' : ownOrigin()).replace(/\/+$/, '');
 
 function networkError(baseUrl: string, cause: unknown): ApiError {
   return new ApiError(0, {
@@ -125,7 +132,8 @@ export class LiveClient implements ApiClient {
   constructor(readonly baseUrl: string = DEFAULT_BASE_URL) {}
 
   private url(path: string) {
-    return path.startsWith('/health') ? `${this.baseUrl}${path}` : `${this.baseUrl}/api/v1${path}`;
+    // Every backend route the browser uses sits under /api, the prefix Vercel routes to the backend service.
+    return path.startsWith('/health') ? `${this.baseUrl}/api${path}` : `${this.baseUrl}/api/v1${path}`;
   }
 
   private async request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {

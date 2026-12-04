@@ -38,7 +38,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; projects: Proj
     return reply.status(500).send({ code: 'INTERNAL', message: String(err.message ?? err), revision: null });
   });
 
-  app.get('/health', async () => {
+  const health = async () => {
     const shop = await projects.active('shop').catch(() => null);
     return {
       status: 'ok',
@@ -48,7 +48,10 @@ export async function buildApp(): Promise<{ app: FastifyInstance; projects: Proj
       ai: { mode: config.ai.mode, provider: 'gemini', model: config.ai.model, liveConfigured: liveConfigured() },
       dataDir: config.dataDir,
     };
-  });
+  };
+  app.get('/health', health);
+  // The browser calls /api/health: on Vercel every public backend route sits under /api.
+  app.get('/api/health', health);
 
   app.get('/api/v1/projects', async () => ({ projects: await projects.list() }));
 

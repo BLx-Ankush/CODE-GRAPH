@@ -16,6 +16,8 @@ cd frontend && npm ci && npm run dev          # http://localhost:5173
 
 Add `&devtools=0` to hide OpenUI's development-only Inspect widget, which never ships in `npm run build`.
 
+The live client calls the backend under `/api` (`/api/health`, `/api/v1/...`). `VITE_API_BASE` sets where: unset, `npm run dev` uses `http://127.0.0.1:8787` and a production build uses the page's own origin, where Vercel routes `/api` to the backend service. An empty value always means the page's own origin; [`.env.vercel`](.env.vercel) sets that for `vite --mode vercel`, the dev command `vercel dev` runs.
+
 ## Entry screen
 
 **Open a TypeScript project** imports a folder and **Try Shop** opens the bundled sample. **Projects on this service** lists what the backend holds, with each project's active revision and, for imports, when it was imported, so two imports of the same folder can be told apart. The trash button on an imported project opens a confirmation under its row (**Esc** or **Cancel** closes it). **Remove** calls `DELETE /api/v1/projects/:id`, which deletes CodeGraph's copy, revisions and proposals, and the browser's saved positions for that project are cleared as well. The folder it was imported from is not changed. If the service refuses (for example a file in its data folder is in use), the project stays and the reason is shown in the confirmation. The sample has no remove button; use **Reset exercise** in the **Project** menu instead.

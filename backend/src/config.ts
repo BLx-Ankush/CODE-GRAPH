@@ -3,11 +3,19 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const here = path.dirname(fileURLToPath(import.meta.url));
+/**
+ * The folder holding sample/ and src/checks/. Normally the parent of src/. A bundled deployment (Vercel)
+ * may run this module from another place, so the first candidate that has the sample wins.
+ */
+const backendRoot =
+  [path.resolve(here, '..'), here, process.cwd(), path.join(process.cwd(), 'backend')].find((d) => fs.existsSync(path.join(d, 'sample', 'shop', 'codegraph.json'))) ??
+  path.resolve(here, '..');
 const envFile = path.join(backendRoot, '.env');
 if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
-const dataDir = process.env.DATA_DIR ?? path.join(os.homedir(), '.codegraph-data');
+// On Vercel the filesystem is read-only apart from the instance's own temporary folder, which does not persist.
+const dataDir = process.env.DATA_DIR ?? (process.env.VERCEL ? path.join(os.tmpdir(), 'codegraph-data') : path.join(os.homedir(), '.codegraph-data'));
 
 export const config = {
   backendRoot,

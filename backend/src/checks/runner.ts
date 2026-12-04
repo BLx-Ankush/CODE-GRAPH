@@ -13,6 +13,8 @@ export interface CheckFile extends SourceFile {
 }
 
 const toJs = (p: string) => p.replace(/\.[cm]?tsx?$/, '.js');
+// Node 22.13+ and 23.5+ spell the permission model `--permission`; older 22.x releases only know the experimental flag.
+const PERMISSION_FLAG = process.allowedNodeEnvironmentFlags.has('--permission') ? '--permission' : '--experimental-permission';
 
 export async function runBehaviorChecks(args: { files: SourceFile[]; checkFiles: CheckFile[]; analysis: AnalysisResult; workDir: string; packages?: PackageMount[] }): Promise<Check[]> {
   const { files, checkFiles, analysis, workDir, packages = [] } = args;
@@ -97,7 +99,7 @@ function execTest(outDir: string, file: string, readable: string[]): Promise<{ e
   return new Promise((resolve) => {
     const child = spawn(
       process.execPath,
-      ['--experimental-permission', ...readable.map((r) => `--allow-fs-read=${r}`), `--test-reporter=${pathToFileURL(path.join(outDir, '__reporter.mjs')).href}`, '--no-warnings', file],
+      [PERMISSION_FLAG, ...readable.map((r) => `--allow-fs-read=${r}`), `--test-reporter=${pathToFileURL(path.join(outDir, '__reporter.mjs')).href}`, '--no-warnings', file],
       { cwd: outDir, env: { PATH: process.env.PATH ?? '', SystemRoot: process.env.SystemRoot ?? '', NODE_ENV: 'test' }, windowsHide: true },
     );
     let stdout = '';

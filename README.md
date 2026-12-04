@@ -28,6 +28,7 @@
   <a href="#see-it-work">See it work</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="#deploy-on-vercel">Deploy on Vercel</a> ·
   <a href="#evaluate-it-in-five-minutes">Evaluate it in five minutes</a> ·
   <a href="#verification">Verification</a> ·
   <a href="#api">API</a> ·
@@ -404,6 +405,28 @@ npm run dev
 | `TEST_TIMEOUT_MS` | 15000 | Per behavior-check file. |
 | `DEPS_INSTALL`, `DEPS_DIR`, `DEPS_TIMEOUT_MS` | on, `<DATA_DIR>/deps`, 240000 | See [npm packages](#how-it-works). |
 
+## Deploy on Vercel
+
+[`vercel.json`](vercel.json) deploys the repository as one Vercel project with two [services](https://vercel.com/docs/services) on one domain:
+
+| Service | Root | Built as | Public path |
+|---|---|---|---|
+| `backend` | `backend/` | Fastify on Vercel Functions, entry [`backend/server.ts`](backend/server.ts) | `/api/*`, for example `/api/health` and `/api/v1/projects` |
+| `frontend` | `frontend/` | Vite static build (`dist/`) | everything else |
+
+The browser calls the backend on its own origin under `/api`, so there is no CORS hop and no service binding: the backend never calls the frontend, and the frontend's code runs in the browser. The backend function also bundles `backend/sample/`, the check reporter and TypeScript's `lib.*.d.ts` files, which the analysis reads at runtime.
+
+- **Import the repository** in Vercel. It detects both services from `vercel.json`; no other settings are needed.
+- **Environment variables** (Project → Settings → Environment Variables): set `AI_API_KEY` to enable live Gemini, or leave it unset so AI answers only from the recorded Shop examples. `AI_MODEL`, `AI_MODE` and the other variables in [Quick start](#quick-start) work the same way.
+- **Run it locally the way Vercel does:** `npx vercel dev --local` from the repository root serves both services on one port and applies the same rewrites. It runs the frontend in Vite's `vercel` mode, which [`frontend/.env.vercel`](frontend/.env.vercel) points at its own origin.
+
+What changes on Vercel, compared with running locally:
+
+- **State lasts as long as one function instance.** Vercel Functions can write only to their own `/tmp`, which other instances cannot see and which is cleared when the instance stops. CodeGraph keeps its data in `/tmp/codegraph-data` there, so the Shop sample resets to healthy on every cold start. Imported projects and AI proposals disappear, and two instances do not share them.
+- **Requests and responses are limited to 4.5 MB**, so folders larger than that cannot be imported, and very large snapshots cannot be returned.
+- **npm installs for imported projects depend on npm being present in the function runtime.** Without it, the analysis runs without packages and says so in its coverage notes.
+- **The API is public.** It has no authentication, so with `AI_API_KEY` set, anyone who can open the deployment can spend your Gemini quota. Turn on [Deployment Protection](https://vercel.com/docs/deployment-protection) for anything other than a short-lived demo.
+
 ## Evaluate it in five minutes
 
 **Without a backend (two minutes).** Run only the frontend and open `http://localhost:5173/?source=example`. Choose **Try Shop**, then **Run analysis**: the recordings move Shop from r1 to a broken r4. Click the `?` on Identity and choose **Fix with AI**. Then choose **Generate and validate** on option 2 (the recordings hold a candidate for that option only), and finally **Accept and integrate**.
@@ -465,7 +488,7 @@ Base URL `http://127.0.0.1:8787/api/v1`. Every body is JSON and validated with z
 
 | Method and route | Purpose |
 |---|---|
-| `GET /health` (no prefix) | Compiler version, Node version, AI mode, sample revision, data directory |
+| `GET /api/health` (also `/health`) | Compiler version, Node version, AI mode, sample revision, data directory |
 | `GET /projects` · `DELETE /projects/:id` | List projects with their active revision · remove an imported project |
 | `POST /projects/import` | Import a folder as `{ displayName, files[], stripRootFolder }` |
 | `GET /projects/:id/snapshot` · `GET /projects/:id/status` | The analyzed revision · whether the working copy changed |
@@ -502,7 +525,8 @@ CBIT_hackthone/
 │   │   ├── project/             import filter, npm installs, revisions, recovery, removal
 │   │   ├── explorer.ts          cited answers and feature suggestions
 │   │   ├── history.ts           brain/history.md
-│   │   └── app.ts, routes-ai.ts HTTP routes
+│   │   └── app.ts, routes-ai.ts HTTP routes; main.ts starts it locally
+│   ├── server.ts                the entry Vercel runs (see Deploy on Vercel)
 │   ├── sample/                  the Shop sample, its behavior checks, recorded Builder material
 │   ├── examples/                25 recorded request and response pairs
 │   └── scripts/                 verify-demo.ts, verify-builder.ts, live-smoke.ts, export-examples.ts
@@ -516,6 +540,7 @@ CBIT_hackthone/
 │   ├── e2e/                     Playwright checks (example, live, real, offline) and screenshot scripts
 │   └── CONTRACT_NOTES.md        where the frontend met gaps in the backend contract, and how each was handled
 ├── docs/images/                 README screenshots, generated by frontend/e2e/readme-shots.mjs
+├── vercel.json                  the two Vercel services and their public routes
 ├── LICENSE                      MIT
 ├── MAIN_PLAN.md                 scope, acceptance checks and demo plan
 ├── PRODUCT_PLAN.md              user-visible behavior

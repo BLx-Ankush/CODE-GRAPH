@@ -18,7 +18,7 @@ export interface RequestEvent {
 type Describe = (args: unknown[]) => string;
 
 const ROUTES: Record<string, Describe> = {
-  health: () => 'GET /health',
+  health: () => 'GET /api/health',
   listProjects: () => 'GET /api/v1/projects',
   removeProject: (a) => `DELETE /api/v1/projects/${a[0]}`,
   importProject: (a) => `POST /api/v1/projects/import  (${(a[0] as { files: unknown[] }).files.length} files)`,

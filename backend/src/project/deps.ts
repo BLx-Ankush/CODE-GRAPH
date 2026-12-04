@@ -148,6 +148,8 @@ function runNpm(cwd: string, args: string[], timeoutMs: number): Promise<{ code:
   const { cmd, pre, shell } = npmCommand();
   // The model key and other backend secrets are not needed by npm.
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(AI_|GEMINI_)/.test(k)));
+  // On Vercel the home folder is read-only, so npm's cache and logs go next to the installs.
+  if (process.env.VERCEL && !env.npm_config_cache) env.npm_config_cache = path.join(config.deps.dir, '.npm-cache');
   return new Promise((resolve) => {
     const child = spawn(cmd, [...pre, ...args], {
       cwd,

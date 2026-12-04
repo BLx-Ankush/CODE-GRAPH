@@ -1,0 +1,5 @@
+# Never uploaded by `vercel deploy`: secrets, local data and generated folders.
+**/.env
+**/node_modules
+report
+frontend/e2e/artifacts

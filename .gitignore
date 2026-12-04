@@ -1,2 +1,5 @@
 # The capstone report generator and its outputs stay on this machine.
 report/
+
+# Local Vercel CLI state (vercel dev / vercel link).
+.vercel/
