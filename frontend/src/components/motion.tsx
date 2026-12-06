@@ -22,12 +22,15 @@ export const panelPresence = {
   exit: { opacity: 0, y: 4, scale: 0.98, transition: { duration: 0.12, ease: EASE_OUT } },
 } as const;
 
-/** A docked side drawer enters from the side it docks to. */
+/** A docked side drawer springs in from the side it docks to. */
+export const DRAWER_SPRING: Transition = { type: 'spring', stiffness: 420, damping: 34 };
 export const drawerPresence = {
-  initial: { opacity: 0, x: 12 },
-  animate: { opacity: 1, x: 0, transition: { duration: 0.18, ease: EASE_OUT } },
-  exit: { opacity: 0, x: 8, transition: { duration: 0.12, ease: EASE_OUT } },
+  initial: { opacity: 0, x: 24 },
+  animate: { opacity: 1, x: 0, transition: DRAWER_SPRING },
+  exit: { opacity: 0, x: 20, transition: DRAWER_SPRING },
 } as const;
+/** The active source line glides to the next selection. */
+export const LINE_SPRING: Transition = { type: 'spring', stiffness: 460, damping: 36 };
 
 export const staggerList: Variants = { hidden: {}, show: { transition: { staggerChildren: 0.025 } } };
 export const staggerItem: Variants = {
