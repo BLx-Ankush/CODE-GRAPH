@@ -9,7 +9,8 @@ import type { ChatMessage, InteractionMode } from '@/state/store';
 import { STEP_TEXT, scopeNode, useStore } from '@/state/store';
 import { labelOf, spanText, trail, type GraphIndex } from '@/graph/model';
 import { classifyPrompt } from '@/state/prompt';
-import { cls } from '@/lib/motion';
+import { SegPill } from '@/components/motion';
+import { cls, prefersReducedMotion } from '@/lib/motion';
 import { StatusDot, type Tone } from './ui';
 
 const MODES: { id: InteractionMode; label: string; hint: string }[] = [
@@ -314,7 +315,7 @@ export function AIChatPanel() {
   const [text, setText] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }, [messages.length]);
 
   const ctx = override === null ? null : (override ?? selection);
@@ -334,11 +335,13 @@ export function AIChatPanel() {
         <span className="cg-chat__id">
           <Bot size={15} aria-hidden="true" /> Assistant
         </span>
-        <div className="cg-seg cg-seg--sm" role="group" aria-label="Assistant mode">
+        <div className="cg-seg cg-seg--sm has-pill" role="group" aria-label="Assistant mode">
           <button type="button" aria-pressed={intent === 'explore'} onClick={() => setIntent('explore')} data-testid="intent-explore" title="Understand the code">
+            <SegPill group="assistant-intent" active={intent === 'explore'} />
             <Search size={12} /> Explorer
           </button>
           <button type="button" aria-pressed={intent === 'build'} onClick={() => setIntent('build')} data-testid="intent-build" title="Create, modify or repair">
+            <SegPill group="assistant-intent" active={intent === 'build'} />
             <Hammer size={12} /> Builder
           </button>
         </div>
@@ -348,7 +351,7 @@ export function AIChatPanel() {
           <SquarePen size={14} />
         </button>
       </header>
-      <div className="cg-chat__list" ref={listRef} aria-live="polite" data-testid="chat-thread">
+      <div className="cg-chat__list cg-scroll-fade" ref={listRef} aria-live="polite" data-testid="chat-thread">
         {messages.length === 0 && (
           <div className="cg-chat__empty">
             <p className="cg-chat__empty-title">{intent === 'explore' ? 'Ask about the code' : 'Build, modify or repair'}</p>

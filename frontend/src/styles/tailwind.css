@@ -1,0 +1,112 @@
+/* Tailwind v4, scoped to the shadcn/ui primitives (src/components/ui and the app sidebar).
+   - No preflight: app.css owns the base styles, and React Flow and OpenUI keep theirs.
+     A minimal reset is applied only inside the sidebar (see @layer base below).
+   - source(none) + @source: utilities are generated from the listed files only, so class
+     names elsewhere in the app (for example "hidden" in a string) never pick up utilities.
+   - Everything is layered, so unlayered app.css and flagship.css rules win when they overlap. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+@custom-variant dark (&:is(.dark *));
+@source "../components/ui";
+@source "../components/app-sidebar.tsx";
+
+/* Obsidian / zinc palette. The workspace is dark-only, so :root and .dark share one set. */
+:root,
+.dark {
+  --radius: 0.625rem;
+  --background: #09090b;
+  --foreground: #e4e4e7;
+  --card: #111115;
+  --card-foreground: #e4e4e7;
+  --popover: #0c0c0f;
+  --popover-foreground: #e4e4e7;
+  --primary: #e4e4e7;
+  --primary-foreground: #09090b;
+  --secondary: #18181b;
+  --secondary-foreground: #e4e4e7;
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --accent: rgba(255, 255, 255, 0.06);
+  --accent-foreground: #fafafa;
+  --destructive: #ef4444;
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.1);
+  --ring: rgba(131, 166, 211, 0.6);
+
+  --sidebar-background: rgba(17, 17, 21, 0.62);
+  --sidebar: var(--sidebar-background);
+  --sidebar-foreground: #d4d4d8;
+  --sidebar-primary: #83a6d3;
+  --sidebar-primary-foreground: #09090b;
+  --sidebar-accent: rgba(255, 255, 255, 0.06);
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ring: rgba(131, 166, 211, 0.6);
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --font-sans: var(--cg-sans);
+  --font-mono: var(--cg-mono);
+}
+
+/* The part of Tailwind's preflight the shadcn primitives rely on, limited to the sidebar
+   (inline and mobile sheet) and the portaled menus and tooltips it opens. */
+@layer base {
+  :where([data-slot="sidebar"], [data-slot="sidebar-trigger"], [data-slot="dropdown-menu-content"], [data-slot="tooltip-content"], [data-slot="sheet-content"]),
+  :where([data-slot="sidebar"], [data-slot="dropdown-menu-content"], [data-slot="tooltip-content"], [data-slot="sheet-content"]) *,
+  :where([data-slot="sidebar"], [data-slot="dropdown-menu-content"], [data-slot="tooltip-content"], [data-slot="sheet-content"]) ::before,
+  :where([data-slot="sidebar"], [data-slot="dropdown-menu-content"], [data-slot="tooltip-content"], [data-slot="sheet-content"]) ::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid var(--color-border);
+  }
+  :where([data-slot="sidebar"], [data-slot="dropdown-menu-content"], [data-slot="sheet-content"]) :where(ul, ol) {
+    list-style: none;
+  }
+  :where([data-slot="sidebar"], [data-slot="sidebar-trigger"], [data-slot="dropdown-menu-content"], [data-slot="sheet-content"]) :where(button, a),
+  :where([data-slot="sidebar-trigger"]) {
+    font: inherit;
+    color: inherit;
+    background-color: transparent;
+    text-decoration: inherit;
+    text-align: inherit;
+    cursor: pointer;
+  }
+  :where([data-slot="sidebar"], [data-slot="dropdown-menu-content"]) :where(svg) {
+    display: block;
+    flex-shrink: 0;
+  }
+}

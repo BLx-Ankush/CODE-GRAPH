@@ -55,10 +55,12 @@ export async function exportGraphPng(viewportEl: HTMLElement, nodes: Node[], met
   const graphH = Math.round(Math.min(Math.max(bounds.height * 1.25 + 120, 560), 1800));
   const vp = getViewportForBounds(bounds, graphW, graphH, 0.4, 1.6, 0.08);
   const graphUrl = await toPng(viewportEl, {
-    backgroundColor: '#0c0e12',
+    backgroundColor: '#09090b',
     width: graphW,
     height: graphH,
     pixelRatio: 1,
+    // The travelling pulse on traced edges is motion, not data: keep it out of the image.
+    filter: (n: HTMLElement) => !n.classList?.contains('cg-edge-pulse'),
     style: { width: `${graphW}px`, height: `${graphH}px`, transform: `translate(${vp.x}px, ${vp.y}px) scale(${vp.zoom})` },
   });
   const graph = await loadImage(graphUrl);

@@ -5,9 +5,11 @@
 // moves a node. The camera only moves on explicit requests (navigation, fit,
 // reset, auto-arrange), never on selection, chat or build updates.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { BaseEdge, Background, BackgroundVariant, EdgeLabelRenderer, ReactFlow, ReactFlowProvider, useReactFlow, type EdgeProps, type NodeChangeset, type Viewport } from '@xyflow/react';
+import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow, type NodeChangeset, type Viewport } from '@xyflow/react';
 import { CornerLeftUp, LayoutGrid, Maximize, Minus, Plus, Undo2, X } from 'lucide-react';
+import { SegPill, travel } from '@/components/motion';
 import { computeConflicts } from '@/graph/conflicts';
+import { EdgePulseContext, edgeTypes, type PulseTone } from '@/graph/edges';
 import { buildLevel, frameBox, representative, scopeKey, toFlow, type CgEdge, type CgNode, type CgNodeData, type EdgeMode, type Level } from '@/graph/layout';
 import { labelOf, spanText, trail } from '@/graph/model';
 import { bounds, type P } from '@/graph/pack';
@@ -20,28 +22,17 @@ import { ConflictDetailsPopover } from './ConflictDetailsPopover';
 import { DiagnosticsLegend } from './DiagnosticsLegend';
 import { ConflictIndicator } from './ui';
 
-/** Dependency between siblings on one row: an arc underneath instead of a line through neighbors. */
-function ArcEdge({ id, sourceX, sourceY, targetX, targetY, style, markerEnd, label, labelStyle }: EdgeProps<CgEdge>) {
-  const dip = 56 + Math.min(Math.abs(targetX - sourceX) * 0.16, 80);
-  const path = `M ${sourceX} ${sourceY} C ${sourceX} ${sourceY + dip}, ${targetX} ${targetY + dip}, ${targetX} ${targetY}`;
-  return (
-    <>
-      <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} />
-      {label && (
-        <EdgeLabelRenderer>
-          <div className="cg-edge-label" style={{ transform: `translate(-50%, -50%) translate(${(sourceX + targetX) / 2}px, ${Math.max(sourceY, targetY) + dip * 0.75}px)`, ...(labelStyle as object) }}>
-            {label}
-          </div>
-        </EdgeLabelRenderer>
-      )}
-    </>
-  );
-}
-
 const nodeTypes = { cgNode: ArchitectureNode, cgFrame: FrameNode };
-const edgeTypes = { arc: ArcEdge };
 const PAD = { top: 64, right: 28, bottom: 56, left: 28 };
 const READABLE = 0.62;
+/**
+ * Camera glides for navigation (drill-down and up, cited lines, Trace conflict). They move
+ * the viewport only; node positions live in state/positions.ts and are never touched here.
+ * 320 ms: the acceptance suite reads the viewport ~300 ms after a navigation and expects
+ * the camera to be at rest, so a longer glide would leave it mid-flight.
+ */
+const GLIDE_MS = 320;
+const glide = (duration: number) => ({ duration, ease: travel, interpolate: 'smooth' as const });
 
 export interface CanvasBridge {
   exportPng(): Promise<{ dataUrl: string; fileName: string } | null>;
@@ -120,23 +111,27 @@ function Toolbar({ level, onFit, onArrange, onReset, hasManual }: { level: Level
     { id: 'impact', label: 'Impact', title: impact ? 'Only relationships on the traced conflict paths' : 'Trace a conflict to see its impact paths' },
   ];
   return (
-    <div className="cg-toolbar" role="toolbar" aria-label="Canvas controls">
+    <div className="cg-toolbar glass-hud" role="toolbar" aria-label="Canvas controls">
       {build && (build.options.length > 0 || build.preview) && build.status !== 'integrated' && build.status !== 'rejected' && (
-        <div className="cg-seg cg-seg--sm" role="group" aria-label="Graph version" data-testid="view-toggle">
+        <div className="cg-seg cg-seg--sm has-pill" role="group" aria-label="Graph version" data-testid="view-toggle">
           <button type="button" aria-pressed={patchView === 'current'} onClick={() => setPatchView('current')} title="The committed graph">
+            <SegPill group="patch-view" active={patchView === 'current'} />
             Current
           </button>
           <button type="button" aria-pressed={patchView === 'proposed'} disabled={!build.selectedOptionId || !build.options.length} onClick={() => setPatchView('proposed')} data-testid="view-proposed" title="Predicted changes of the selected option (not generated)">
+            <SegPill group="patch-view" active={patchView === 'proposed'} />
             Proposed
           </button>
           <button type="button" aria-pressed={patchView === 'candidate'} disabled={!build.preview || predictionPending} title={predictionPending ? 'Submit your prediction to see the measured graph' : 'Changes measured from the validated candidate (not integrated)'} onClick={() => setPatchView('candidate')} data-testid="view-candidate">
+            <SegPill group="patch-view" active={patchView === 'candidate'} />
             Candidate
           </button>
         </div>
       )}
-      <div className="cg-seg cg-seg--sm" role="group" aria-label="Relationships" data-testid="edge-mode">
+      <div className="cg-seg cg-seg--sm has-pill" role="group" aria-label="Relationships" data-testid="edge-mode">
         {modes.map((m) => (
           <button key={m.id} type="button" aria-pressed={edgeMode === m.id} title={m.title} disabled={m.id === 'impact' && !impact && edgeMode !== 'impact'} onClick={() => setEdgeMode(m.id)} data-testid={`edges-${m.id}`}>
+            <SegPill group="edge-mode" active={edgeMode === m.id} />
             {m.label}
           </button>
         ))}
@@ -232,6 +227,13 @@ function Inner() {
 
   const pinned = useMemo(() => [selection.nodeId, ...impactEdges.nodes].filter(Boolean) as string[], [selection.nodeId, impactEdges]);
 
+  // Highlighted edges pulse from the root finding toward its callers (Impact) or along measured Learning paths.
+  const pulse = useMemo<{ tone: PulseTone; reverse: boolean } | null>(() => {
+    if (impact && idx) return { tone: impact.diagnosticIds.some((id) => idx.diagById.get(id)?.severity === 'error') ? 'error' : 'warning', reverse: true };
+    if (learningTrace?.length) return { tone: 'learning', reverse: false };
+    return null;
+  }, [impact, idx, learningTrace]);
+
   const level = useMemo<Level | null>(() => {
     if (!idx) return null;
     return buildLevel({ idx, scope, conflicts: viewConflicts, edgeMode, overlay, overlayKind: patchView === 'current' ? null : patchView, reveal: reveal[key] ?? 0, pinned, impactEdges: impactEdges.edges });
@@ -272,7 +274,19 @@ function Inner() {
     return { selected: rep(selection.nodeId), highlightNodes: hiNodes, highlightEdges: hiEdges, processing, manual: new Set(Object.keys(view?.manual ?? {})), focus: legendFocus ? FOCUS[legendFocus] : null };
   }, [level, idx, selection.nodeId, impactEdges, build, view, legendFocus]);
 
-  const flow = useMemo(() => (level && deco ? toFlow(level, positions, deco) : { nodes: [] as CgNode[], edges: [] as CgEdge[] }), [level, positions, deco]);
+  const flow = useMemo(() => {
+    if (!level || !deco) return { nodes: [] as CgNode[], edges: [] as CgEdge[] };
+    const f = toFlow(level, positions, deco);
+    // React Flow forgets a node's measured handles whenever it receives the node without
+    // `measured`, and the node's edges disappear until its next ResizeObserver pass (a
+    // one-frame flicker on every drag step). Hand back what it measured while the size is
+    // unchanged; a new or resized node is measured again.
+    const nodes = f.nodes.map((n) => {
+      const m = rf.getInternalNode(n.id)?.measured;
+      return m && m.width === n.width && m.height === n.height ? { ...n, measured: m } : n;
+    });
+    return { nodes, edges: f.edges };
+  }, [level, positions, deco, rf]);
 
   // ---------------------------------------------------------------- camera
   const fitReadable = useCallback(
@@ -301,7 +315,7 @@ function Inner() {
           cy = b.y + ah / 2 / zoom;
         }
       }
-      void rf.setViewport({ x: PAD.left + aw / 2 - cx * zoom, y: PAD.top + ah / 2 - cy * zoom, zoom }, { duration });
+      void rf.setViewport({ x: PAD.left + aw / 2 - cx * zoom, y: PAD.top + ah / 2 - cy * zoom, zoom }, glide(duration));
     },
     [flow.nodes, level, rf],
   );
@@ -309,18 +323,18 @@ function Inner() {
   const handled = useRef(-1);
   useEffect(() => {
     if (!level || camera.token === handled.current || !flow.nodes.length) return;
-    const duration = prefersReducedMotion() ? 0 : 320;
+    const duration = prefersReducedMotion() ? 0 : GLIDE_MS;
     const id = requestAnimationFrame(() => {
       handled.current = camera.token;
       if (camera.kind === 'restore' && memory.current.has(level.key)) {
-        void rf.setViewport(memory.current.get(level.key)!, { duration });
+        void rf.setViewport(memory.current.get(level.key)!, glide(duration));
         return;
       }
       if (camera.kind === 'focus' && camera.nodeId) {
         const r = idx ? representative(level, idx, camera.nodeId) : null;
         const n = r ? flow.nodes.find((x) => x.id === r) : null;
         if (n && memory.current.has(level.key)) {
-          void rf.setCenter(n.position.x + (n.width ?? 0) / 2, n.position.y + (n.height ?? 0) / 2, { zoom: Math.max(rf.getZoom(), 0.8), duration });
+          void rf.setCenter(n.position.x + (n.width ?? 0) / 2, n.position.y + (n.height ?? 0) / 2, { zoom: Math.max(rf.getZoom(), 0.8), ...glide(duration) });
           return;
         }
         return fitReadable(duration, r);
@@ -466,43 +480,45 @@ function Inner() {
   if (!snapshot || !idx || !level) return null;
   const hasManual = Object.keys(view?.manual ?? {}).length > 0;
   return (
-    <div ref={containerRef} className={cls('cg-canvas', patchView !== 'current' && 'is-overlay')} onKeyDown={onKeyDown} data-scope={key} data-view={patchView} data-edge-mode={edgeMode} tabIndex={-1} aria-label="Architectural canvas">
-      <ReactFlow
-        nodes={flow.nodes}
-        edges={flow.edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        forceColorMode="dark"
-        onNodesChange={onNodesChange}
-        onNodeDragStart={onNodeDragStart}
-        onNodeDragStop={onNodeDragStop}
-        onNodeClick={(_, n) => {
-          const s = useStore.getState();
-          const ref = real(n.id);
-          if (n.data.role === 'more') return drill(n.id, n.data);
-          if (!s.idx?.byId.has(ref) || n.id.startsWith('frame:')) return;
-          s.selectNode(ref, { openSource: s.idx.byId.get(ref)?.kind === 'statement' });
-        }}
-        onNodeDoubleClick={(_, n) => {
-          if (!n.id.startsWith('frame:')) drill(n.id, n.data);
-        }}
-        onPaneClick={() => useStore.getState().openConflict(null)}
-        onMoveEnd={onMoveEnd}
-        zoomOnDoubleClick={false}
-        nodesDraggable
-        nodeDragThreshold={4}
-        selectNodesOnDrag={false}
-        nodesConnectable={false}
-        elementsSelectable
-        nodesFocusable
-        edgesFocusable={false}
-        minZoom={0.15}
-        maxZoom={2}
-        proOptions={{ hideAttribution: true }}
-        aria-label={`Architecture, ${scope.level} level`}
-      >
-        <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="var(--cg-grid)" />
-      </ReactFlow>
+    <div ref={containerRef} className={cls('cg-canvas', patchView !== 'current' && 'is-overlay')} onKeyDown={onKeyDown} data-scope={key} data-view={patchView} data-edge-mode={edgeMode} data-pulse={pulse?.tone} tabIndex={-1} aria-label="Architectural canvas">
+      <EdgePulseContext.Provider value={pulse}>
+        <ReactFlow
+          nodes={flow.nodes}
+          edges={flow.edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          forceColorMode="dark"
+          onNodesChange={onNodesChange}
+          onNodeDragStart={onNodeDragStart}
+          onNodeDragStop={onNodeDragStop}
+          onNodeClick={(_, n) => {
+            const s = useStore.getState();
+            const ref = real(n.id);
+            if (n.data.role === 'more') return drill(n.id, n.data);
+            if (!s.idx?.byId.has(ref) || n.id.startsWith('frame:')) return;
+            s.selectNode(ref, { openSource: s.idx.byId.get(ref)?.kind === 'statement' });
+          }}
+          onNodeDoubleClick={(_, n) => {
+            if (!n.id.startsWith('frame:')) drill(n.id, n.data);
+          }}
+          onPaneClick={() => useStore.getState().openConflict(null)}
+          onMoveEnd={onMoveEnd}
+          zoomOnDoubleClick={false}
+          nodesDraggable
+          nodeDragThreshold={4}
+          selectNodesOnDrag={false}
+          nodesConnectable={false}
+          elementsSelectable
+          nodesFocusable
+          edgesFocusable={false}
+          minZoom={0.15}
+          maxZoom={2}
+          proOptions={{ hideAttribution: true }}
+          aria-label={`Architecture, ${scope.level} level`}
+        >
+          <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="var(--cg-grid)" />
+        </ReactFlow>
+      </EdgePulseContext.Provider>
       <div className="cg-canvas__top">
         <ArchitectureBreadcrumbs />
         <Toolbar level={level} onFit={() => fitReadable(prefersReducedMotion() ? 0 : 260)} onArrange={arrange} onReset={resetManual} hasManual={hasManual} />
@@ -510,14 +526,14 @@ function Inner() {
       <div className="cg-canvas__bottom">
         <DiagnosticsLegend level={level} />
         {patchView !== 'current' && (
-          <div className="cg-viewlabel is-overlay" data-testid="view-label">
+          <div className="cg-viewlabel glass-hud is-overlay" data-testid="view-label">
             <strong>{patchView === 'proposed' ? 'Proposed' : 'Candidate'}</strong>
             <span>{patchView === 'proposed' ? 'predicted, not generated' : 'measured from validation, not integrated'}</span>
             {learningTrace && <span className="cg-viewlabel__trace">tracing {learningTrace.length} path{learningTrace.length === 1 ? '' : 's'}</span>}
           </div>
         )}
         {patchView === 'current' && (
-          <div className="cg-viewlabel" data-testid="view-label">
+          <div className="cg-viewlabel glass-hud" data-testid="view-label">
             <span>
               {scope.level === 'application' ? 'Application' : scope.level === 'feature' ? (scope.folder ? 'Folder' : 'Feature') : scope.level === 'module' ? 'Module' : 'Function'} · {scope.level === 'feature' && scope.folder ? scope.folder : labelOf(idx, scopeNode(scope))}
             </span>

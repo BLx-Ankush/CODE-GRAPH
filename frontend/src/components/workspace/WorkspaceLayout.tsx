@@ -2,7 +2,9 @@
 // architectural canvas (dominant) with the terminal below it, and the AI
 // workspace on the right. While a build runs, the chat docks below the build
 // activity panel; it is the same conversation, never a second session.
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { AppSidebar } from '@/components/app-sidebar';
+import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { useActiveBuild, useStore } from '@/state/store';
 import { cls } from '@/lib/motion';
 import { Splitter } from './ui';
@@ -78,6 +80,12 @@ function Banner() {
   return null;
 }
 
+/** The navigation sidebar opens expanded on wide screens; afterwards it keeps the user's last choice (shadcn's cookie). */
+function initialNavOpen(): boolean {
+  const saved = /(?:^|;\s*)sidebar_state=(true|false)/.exec(document.cookie)?.[1];
+  return saved ? saved === 'true' : window.innerWidth >= 1280;
+}
+
 export function WorkspaceLayout({ header, sidebar, canvas, source, terminal, activity, chat, overlays }: Record<'header' | 'sidebar' | 'canvas' | 'source' | 'terminal' | 'activity' | 'chat' | 'overlays', ReactNode>) {
   const sizes = useStore((s) => s.sizes);
   const setSizes = useStore((s) => s.setSizes);
@@ -88,6 +96,7 @@ export function WorkspaceLayout({ header, sidebar, canvas, source, terminal, act
   const build = useActiveBuild();
   const collapsed = useStore((s) => s.buildPanelCollapsed);
   const docked = !!build;
+  const [navOpen] = useState(initialNavOpen);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -105,36 +114,41 @@ export function WorkspaceLayout({ header, sidebar, canvas, source, terminal, act
   }, []);
 
   return (
-    <div className="cg-app" style={{ ['--ai-w' as string]: `${Math.round(sizes.ai * 100)}%`, ['--term-h' as string]: `${Math.round(sizes.terminal * 100)}%`, ['--act-h' as string]: `${Math.round(sizes.activity * 100)}%` }}>
-      <a href="#ai-workspace" className="cg-skip">
-        Skip to the AI workspace
-      </a>
-      {header}
-      <Banner />
-      <div className={cls('cg-body', sidebarOpen && 'has-sidebar', !aiOpen && 'no-ai')}>
-        {sidebar}
-        <main className="cg-main" aria-label="Architecture workspace">
-          <div className={cls('cg-stage', hasSource && 'has-source')}>
-            {canvas}
-            {source}
-            {overlays}
-          </div>
-          {terminalOpen && <Splitter axis="y" value={1 - sizes.terminal} onChange={(v) => setSizes({ terminal: 1 - v })} min={0.45} max={0.9} label="Resize terminal" />}
-          {terminal}
-        </main>
-        {aiOpen && (
-          <>
-            <Splitter axis="x" value={1 - sizes.ai} onChange={(v) => setSizes({ ai: 1 - v })} min={0.55} max={0.8} label="Resize AI workspace" />
-            <aside id="ai-workspace" className={cls('cg-ai', docked && 'is-docked', docked && collapsed && 'is-activity-collapsed')} aria-label="AI workspace" tabIndex={-1} data-testid="ai-workspace" data-docked={docked || undefined}>
-              {docked && <div className="cg-ai__activity">{activity}</div>}
-              {docked && !collapsed && <Splitter axis="y" value={sizes.activity} onChange={(v) => setSizes({ activity: v })} min={0.25} max={0.8} label="Resize build activity" />}
-              <div className="cg-ai__chat">{chat}</div>
-            </aside>
-          </>
-        )}
-      </div>
-      <Notices />
-      <LiveRegion />
-    </div>
+    // Navigation sidebar (collapsible to an icon rail, Ctrl/Cmd+B) beside the workspace. Resizing the
+    // inset only resizes the canvas container: React Flow keeps its viewport and every node position.
+    <SidebarProvider defaultOpen={navOpen} className="cg-shell">
+      <AppSidebar />
+      <SidebarInset className="cg-app" style={{ ['--ai-w' as string]: `${Math.round(sizes.ai * 100)}%`, ['--term-h' as string]: `${Math.round(sizes.terminal * 100)}%`, ['--act-h' as string]: `${Math.round(sizes.activity * 100)}%` }}>
+        <a href="#ai-workspace" className="cg-skip">
+          Skip to the AI workspace
+        </a>
+        {header}
+        <Banner />
+        <div className={cls('cg-body', sidebarOpen && 'has-sidebar', !aiOpen && 'no-ai')}>
+          {sidebar}
+          <main className="cg-main" aria-label="Architecture workspace">
+            <div className={cls('cg-stage', hasSource && 'has-source')}>
+              {canvas}
+              {source}
+              {overlays}
+            </div>
+            {terminalOpen && <Splitter axis="y" value={1 - sizes.terminal} onChange={(v) => setSizes({ terminal: 1 - v })} min={0.45} max={0.9} label="Resize terminal" />}
+            {terminal}
+          </main>
+          {aiOpen && (
+            <>
+              <Splitter axis="x" value={1 - sizes.ai} onChange={(v) => setSizes({ ai: 1 - v })} min={0.55} max={0.8} label="Resize AI workspace" />
+              <aside id="ai-workspace" className={cls('cg-ai', docked && 'is-docked', docked && collapsed && 'is-activity-collapsed')} aria-label="AI workspace" tabIndex={-1} data-testid="ai-workspace" data-docked={docked || undefined}>
+                {docked && <div className="cg-ai__activity">{activity}</div>}
+                {docked && !collapsed && <Splitter axis="y" value={sizes.activity} onChange={(v) => setSizes({ activity: v })} min={0.25} max={0.8} label="Resize build activity" />}
+                <div className="cg-ai__chat">{chat}</div>
+              </aside>
+            </>
+          )}
+        </div>
+        <Notices />
+        <LiveRegion />
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

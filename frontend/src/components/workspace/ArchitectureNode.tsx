@@ -1,8 +1,15 @@
 // One architectural component: name, type icon, one line of metadata, an
 // expand affordance and its "?" marker. Details live in popovers and panels.
 // Click selects, drag moves, double-click or the chevron drills in.
+//
+// Motion: the card springs in when it mounts (a new level, a revealed batch, a proposed
+// module). The spring runs on an inner shell, never on React Flow's wrapper, so the
+// wrapper's translate() (drag and saved positions) is untouched. Handles sit outside the
+// shell, so edge anchors are measured on the unscaled box.
 import { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { motion } from 'motion/react';
+import { NODE_SPRING, PROPOSED_SPRING } from '@/components/motion';
 import { AppWindow, Braces, ChevronRight, FileCode2, Folder, FunctionSquare, Layers, Plus } from 'lucide-react';
 import type { CgNode } from '@/graph/layout';
 import { scopeKey } from '@/graph/layout';
@@ -20,6 +27,10 @@ const SIDES = [
   ['b', Position.Bottom],
   ['l', Position.Left],
 ] as const;
+
+const MOUNT = { initial: { opacity: 0, scale: 0.96 }, animate: { opacity: 1, scale: 1 }, transition: NODE_SPRING } as const;
+/** Builder's proposed components (ids prefixed new:) resolve out of a blur, so predicted work reads as arriving. */
+const MOUNT_PROPOSED = { initial: { opacity: 0, scale: 0.9, filter: 'blur(4px)' }, animate: { opacity: 1, scale: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }, transition: PROPOSED_SPRING } as const;
 
 function Handles() {
   return (
@@ -47,80 +58,89 @@ export const ArchitectureNode = memo(function ArchitectureNode({ data }: NodePro
   const c = data.conflict;
   if (data.role === 'more') {
     return (
-      <div className="cg-node cg-node--more" data-node={data.refId}>
+      <>
         <Handles />
-        <button
-          type="button"
-          className="cg-more nodrag"
-          onClick={(e) => {
-            // The node's own click handler reveals too; one click must reveal one batch.
-            e.stopPropagation();
-            drill(data.refId, data);
-          }}
-          data-testid="show-more"
-        >
-          <Plus size={13} /> {data.label}
-        </button>
-        <span className="cg-node__meta">{data.meta}</span>
-      </div>
+        <motion.div className="cg-node-shell" {...MOUNT}>
+          <div className="cg-node cg-node--more" data-node={data.refId}>
+            <button
+              type="button"
+              className="cg-more nodrag"
+              onClick={(e) => {
+                // The node's own click handler reveals too; one click must reveal one batch.
+                e.stopPropagation();
+                drill(data.refId, data);
+              }}
+              data-testid="show-more"
+            >
+              <Plus size={13} /> {data.label}
+            </button>
+            <span className="cg-node__meta">{data.meta}</span>
+          </div>
+        </motion.div>
+      </>
     );
   }
   const drillable = !!data.drill && (data.childCount ?? 1) > 0;
   const tone = c?.kind ? (c.kind === 'affected' ? 'affected' : c.severity === 'error' ? 'error' : 'warning') : null;
+  const mount = data.refId.startsWith('new:') ? MOUNT_PROPOSED : MOUNT;
   return (
-    <div
-      className={cls(
-        'cg-node',
-        `cg-node--${data.role}`,
-        tone && `has-${tone}`,
-        c?.kind && `is-${c.kind}`,
-        data.external && 'is-external',
-        data.selected && 'is-selected',
-        data.highlighted && 'is-hi',
-        data.related && 'is-related',
-        data.dimmed && 'is-dim',
-        data.focused && 'is-focused',
-        data.processing && 'is-processing',
-        data.change && `is-${data.change}`,
-      )}
-      data-node={data.refId}
-      title={data.description ? `${data.label}\n${data.description}` : data.label}
-    >
+    <>
       <Handles />
-      {c && <ConflictIndicator conflict={c} onOpen={() => openConflict(data.refId)} />}
-      <div className="cg-node__row">
-        <Icon className="cg-node__icon" size={14} aria-hidden="true" />
-        <span className="cg-node__name">{data.label}</span>
-        {drillable && (
-          <button
-            type="button"
-            className="cg-node__drill nodrag"
-            aria-label={`Open ${data.label}${data.childCount ? `: ${data.childCount} ${data.childNoun}${data.childCount === 1 ? '' : 's'}` : ''}`}
-            title={`Open ${data.typeLabel.toLowerCase()} (double-click)`}
-            data-testid="expand-node"
-            onClick={(e) => {
-              e.stopPropagation();
-              drill(data.refId, data);
-            }}
-          >
-            <ChevronRight size={14} />
-          </button>
-        )}
-      </div>
-      <div className="cg-node__sub">
-        {data.external && <span className="cg-node__ext">{data.external === 'caller' ? 'Caller' : 'Uses'}{data.externalOf ? ` · ${data.externalOf}` : ''}</span>}
-        {data.change && data.change !== 'existing' && <span className={`cg-chg cg-chg--${data.change}`}>{CHANGE[data.change]}</span>}
-        <span className={cls('cg-node__meta', data.role === 'statement' && 'is-mono')}>{data.meta}</span>
-        {data.validation && data.role !== 'statement' && !data.change && <span className={cls('cg-val', `is-${data.validation}`)} title={VALIDATION[data.validation]} aria-label={VALIDATION[data.validation]} />}
-      </div>
-      {data.changeNotes.length > 0 && (
-        <ul className="cg-node__notes">
-          {data.changeNotes.map((n) => (
-            <li key={n}>{n}</li>
-          ))}
-        </ul>
-      )}
-    </div>
+      <motion.div className="cg-node-shell" {...mount}>
+        <div
+          className={cls(
+            'cg-node',
+            `cg-node--${data.role}`,
+            tone && `has-${tone}`,
+            c?.kind && `is-${c.kind}`,
+            data.external && 'is-external',
+            data.selected && 'is-selected',
+            data.highlighted && 'is-hi',
+            data.related && 'is-related',
+            data.dimmed && 'is-dim',
+            data.focused && 'is-focused',
+            data.processing && 'is-processing',
+            data.change && `is-${data.change}`,
+          )}
+          data-node={data.refId}
+          title={data.description ? `${data.label}\n${data.description}` : data.label}
+        >
+          {c && <ConflictIndicator conflict={c} onOpen={() => openConflict(data.refId)} />}
+          <div className="cg-node__row">
+            <Icon className="cg-node__icon" size={14} aria-hidden="true" />
+            <span className="cg-node__name">{data.label}</span>
+            {drillable && (
+              <button
+                type="button"
+                className="cg-node__drill nodrag"
+                aria-label={`Open ${data.label}${data.childCount ? `: ${data.childCount} ${data.childNoun}${data.childCount === 1 ? '' : 's'}` : ''}`}
+                title={`Open ${data.typeLabel.toLowerCase()} (double-click)`}
+                data-testid="expand-node"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  drill(data.refId, data);
+                }}
+              >
+                <ChevronRight size={14} />
+              </button>
+            )}
+          </div>
+          <div className="cg-node__sub">
+            {data.external && <span className="cg-node__ext">{data.external === 'caller' ? 'Caller' : 'Uses'}{data.externalOf ? ` · ${data.externalOf}` : ''}</span>}
+            {data.change && data.change !== 'existing' && <span className={`cg-chg cg-chg--${data.change}`}>{CHANGE[data.change]}</span>}
+            <span className={cls('cg-node__meta', data.role === 'statement' && 'is-mono')}>{data.meta}</span>
+            {data.validation && data.role !== 'statement' && !data.change && <span className={cls('cg-val', `is-${data.validation}`)} title={VALIDATION[data.validation]} aria-label={VALIDATION[data.validation]} />}
+          </div>
+          {data.changeNotes.length > 0 && (
+            <ul className="cg-node__notes">
+              {data.changeNotes.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </motion.div>
+    </>
   );
 });
 

@@ -2,8 +2,10 @@
 // event: a request sent, a response received, or an activity entry returned by
 // the backend. Nothing here narrates private model reasoning.
 import { Check, ChevronDown, ChevronUp, Circle, Loader2, Minus, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { CheckBoxItem } from '@openuidev/react-ui';
 import type { BuilderOption } from '@/api/types';
+import { EASE_OUT, staggerItem, staggerList, useAutoScroll } from '@/components/motion';
 import { labelOf, type GraphIndex } from '@/graph/model';
 import { cls } from '@/lib/motion';
 import { STEP_TEXT, useActiveBuild, useStore, type BuildSession, type StepStatus } from '@/state/store';
@@ -24,10 +26,10 @@ function Options({ b }: { b: BuildSession }) {
   const caps = useStore((s) => s.snapshot?.capabilities);
   if (b.status !== 'choosing' || !b.options.length) return null;
   return (
-    <div className="cg-options" data-testid="build-options">
+    <motion.div className="cg-options" data-testid="build-options" variants={staggerList} initial="hidden" animate="show">
       <p className="cg-eyebrow">Choose an approach · shown on the graph as Proposed</p>
       {b.options.map((o, i) => (
-        <div key={o.optionId} className={cls('cg-option', b.selectedOptionId === o.optionId && 'is-on')} data-testid="option-card">
+        <motion.div key={o.optionId} className={cls('cg-option', b.selectedOptionId === o.optionId && 'is-on')} data-testid="option-card" variants={staggerItem}>
           <button type="button" className="cg-option__pick" aria-pressed={b.selectedOptionId === o.optionId} onClick={() => choose(o.optionId)}>
             <span className="cg-option__n">{i + 1}</span>
             <span>
@@ -43,9 +45,9 @@ function Options({ b }: { b: BuildSession }) {
           <button type="button" className="cg-btn is-primary" disabled={!caps?.preview} onClick={() => void preview(o.optionId)} data-testid="preview-option">
             Generate and validate
           </button>
-        </div>
+        </motion.div>
       ))}
-    </div>
+    </motion.div>
   );
 }
 
@@ -98,6 +100,8 @@ export function BuildActivityPanel() {
   const optionsJob = useStore((s) => s.jobs.options);
   const previewJob = useStore((s) => s.jobs.preview);
   const guided = useStore((s) => s.interaction === 'guided');
+  // New timeline steps, options and results scroll into view as they arrive.
+  const bodyRef = useAutoScroll(b ? `${b.steps.map((x) => x.status).join()}|${b.status}|${b.options.length}|${!!b.preview}` : '');
   if (!b || !idx || !snap) return null;
   const p = b.preview;
   const stale = p && !b.applied ? p.baseRevision !== snap.revision : false;
@@ -129,18 +133,18 @@ export function BuildActivityPanel() {
         </div>
       </header>
       {!collapsed && (
-        <div className="cg-activity__body">
+        <div className="cg-activity__body cg-scroll-fade" ref={bodyRef}>
           <p className="cg-activity__brief">“{b.brief}”</p>
           {b.meta?.origin === 'recorded' && (
             <p className="cg-recorded cg-small">
               Recorded example{b.meta.recordedBrief ? ` for “${b.meta.recordedBrief}”` : ''}. {b.meta.fallbackReason}
             </p>
           )}
-          <ol className="cg-timeline" data-testid="timeline">
+          <motion.ol className="cg-timeline" data-testid="timeline" variants={staggerList} initial="hidden" animate="show">
             {visible.map((x) => {
               const Icon = ICON[x.status];
               return (
-                <li key={x.id} className={`is-${x.status}`} data-step={x.id} data-status={x.status}>
+                <motion.li key={x.id} className={`is-${x.status}`} data-step={x.id} data-status={x.status} variants={staggerItem}>
                   <span className="cg-timeline__icon">
                     <Icon size={12} className={x.status === 'running' ? 'cg-spin' : undefined} />
                   </span>
@@ -148,12 +152,20 @@ export function BuildActivityPanel() {
                     <span className="cg-timeline__name">{STEP_TEXT[x.id]}</span>
                     {x.detail && <span className="cg-timeline__detail">{x.detail}</span>}
                   </span>
-                </li>
+                </motion.li>
               );
             })}
-          </ol>
-          {optionsJob?.status === 'running' && <JobIndicator job={optionsJob} compact />}
-          {previewJob?.status === 'running' && <JobIndicator job={previewJob} compact />}
+          </motion.ol>
+          {/* The live wait (Dots Engine loader and stage text) opens and closes in place, so the panel never jumps. */}
+          <AnimatePresence initial={false}>
+            {[optionsJob, previewJob].map((job) =>
+              job?.status === 'running' ? (
+                <motion.div key={job.kind} className="cg-activity__wait" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2, ease: EASE_OUT }}>
+                  <JobIndicator job={job} compact />
+                </motion.div>
+              ) : null,
+            )}
+          </AnimatePresence>
           <Options b={b} />
           <Prediction b={b} idx={idx} />
           {b.error && b.status !== 'integrated' && (

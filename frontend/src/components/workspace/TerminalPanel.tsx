@@ -11,6 +11,8 @@ import { SegmentedBar } from '@openuidev/react-ui';
 import { ChevronDown, ChevronRight, ChevronUp, Eraser, Square } from 'lucide-react';
 import type { Check, Diagnostic } from '@/api/types';
 import { evidenceSource, labelOf, spanText } from '@/graph/model';
+import { LayoutGroup } from 'motion/react';
+import { SegPill, useAutoScroll } from '@/components/motion';
 import { cls } from '@/lib/motion';
 import { useActiveBuild, useStore, type TerminalTab } from '@/state/store';
 import { StatusDot, roveKeys } from './ui';
@@ -348,6 +350,9 @@ export function TerminalPanel() {
   const stop = useStore((s) => s.stopRequest);
   const snap = useStore((s) => s.snapshot);
   const b = useActiveBuild();
+  const logLength = useStore((s) => s.terminal.length);
+  // The request log follows new requests (unless the reader scrolled up).
+  const bodyRef = useAutoScroll(`${tab}:${logLength}`, tab === 'terminal');
   const counts = useMemo(() => {
     const checks = [...(snap?.checks ?? []), ...(b?.preview?.checks ?? [])];
     const ds = snap?.diagnostics ?? [];
@@ -370,28 +375,31 @@ export function TerminalPanel() {
   return (
     <section className={cls('cg-term', !open && 'is-collapsed')} aria-label="Terminal and output" data-testid="terminal">
       <header className="cg-term__bar">
-        <div role="tablist" aria-label="Output panels" className="cg-term__tabs">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              className={cls('cg-term__tab', tab === t.id && 'is-on')}
-              onClick={() => setTerminal({ terminalTab: t.id, terminalOpen: true })}
-              title={t.title}
-              data-testid={`tab-${t.id}`}
-            >
-              {t.label}
-              {t.badge && <span className={cls('cg-term__badge', t.tone && `tone-${t.tone}`)}>{t.badge}</span>}
-              {t.extra && (
-                <span className="cg-term__badge is-muted" aria-label={`${t.extra.slice(1)} coverage notes`}>
-                  {t.extra}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
+        <LayoutGroup id="terminal-tabs">
+          <div role="tablist" aria-label="Output panels" className="cg-term__tabs has-pill">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                className={cls('cg-term__tab', tab === t.id && 'is-on')}
+                onClick={() => setTerminal({ terminalTab: t.id, terminalOpen: true })}
+                title={t.title}
+                data-testid={`tab-${t.id}`}
+              >
+                <SegPill group="terminal-tabs" active={tab === t.id} />
+                {t.label}
+                {t.badge && <span className={cls('cg-term__badge', t.tone && `tone-${t.tone}`)}>{t.badge}</span>}
+                {t.extra && (
+                  <span className="cg-term__badge is-muted" aria-label={`${t.extra.slice(1)} coverage notes`}>
+                    {t.extra}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </LayoutGroup>
         <div className="cg-term__tools">
           {running.length > 0 && (
             <button type="button" className="cg-icon-btn" title="Stop the running request" aria-label="Stop the running request" onClick={() => running.forEach((l) => stop(l.id))}>
@@ -409,7 +417,7 @@ export function TerminalPanel() {
         </div>
       </header>
       {open && (
-        <div className="cg-term__body" role="tabpanel">
+        <div className="cg-term__body cg-scroll-fade" role="tabpanel" ref={bodyRef}>
           {tab === 'terminal' && <TerminalLog />}
           {tab === 'output' && <Output />}
           {tab === 'problems' && <Problems />}

@@ -3,14 +3,18 @@
 // control itself; everything secondary (publish time, checks, coverage
 // reasons, data source, model access) lives in its details popover.
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Database, Download, FolderSync, History, LogOut, Menu, PanelRight, Play, RotateCcw, X } from 'lucide-react';
+import { ChevronDown, Database, Download, FolderSync, FolderTree, History, LogOut, PanelRight, Play, RotateCcw, X } from 'lucide-react';
 import { ExampleClient } from '@/api/examples';
 import type { DependencySummary } from '@/api/types';
 import { useStore } from '@/state/store';
 import { cls } from '@/lib/motion';
 import { useFolderPicker } from '../FolderPicker';
 import { canvasBridge } from './ArchitectureCanvas';
+import { SidebarTrigger } from '@/components/ui/sidebar';
 import { StatusDot } from './ui';
+
+/** Lets the navigation sidebar run the same analysis as the header (one folder picker, one code path). */
+export const headerBridge: { current: { run(): void } | null } = { current: null };
 
 /** Closes on outside click and Escape; returns focus to the trigger on Escape. */
 function useDismiss(open: boolean, close: () => void) {
@@ -87,7 +91,7 @@ function StatusDetails() {
         <ChevronDown size={13} className="cg-status__chev" aria-hidden="true" />
       </button>
       {open && (
-        <div className="cg-status__pop" role="dialog" aria-label="Analysis status" data-testid="status-popover">
+        <div className="cg-status__pop glass-popover" role="dialog" aria-label="Analysis status" data-testid="status-popover">
           <header>
             <strong>
               {snap.displayName} · {snap.revision}
@@ -178,6 +182,13 @@ export function ProjectHeader() {
   const [menu, setMenu] = useState(false);
   const closeMenu = useRef(() => setMenu(false)).current;
   const menuRef = useDismiss(menu, closeMenu);
+  const runRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    headerBridge.current = { run: () => runRef.current() };
+    return () => {
+      headerBridge.current = null;
+    };
+  }, []);
   if (!snap) return null;
   const imported = snap.projectKind === 'imported';
   const run = () =>
@@ -186,6 +197,7 @@ export function ProjectHeader() {
         ? picker.open()
         : void refresh({ rootName: snap.displayName, files: [], seen: 0, skipped: 0, bytes: 0 })
       : void refresh();
+  runRef.current = run;
   const item = (label: string, icon: React.ReactNode, onClick: () => void, opts: { disabled?: boolean; testId?: string } = {}) => (
     <button
       type="button"
@@ -203,8 +215,9 @@ export function ProjectHeader() {
   );
   return (
     <header className="cg-header" aria-label="Project">
+      <SidebarTrigger className="cg-icon-btn cg-header__nav" aria-label="Toggle navigation" title="Toggle navigation (Ctrl+B)" data-testid="toggle-nav" />
       <button type="button" className={cls('cg-icon-btn cg-header__menu', sidebarOpen && 'is-on')} aria-label={sidebarOpen ? 'Hide file structure' : 'Show file structure'} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)} data-testid="toggle-sidebar">
-        <Menu size={16} />
+        <FolderTree size={15} />
       </button>
       <span className="cg-brand">CodeGraph</span>
       <span className="cg-header__sep" aria-hidden="true" />
@@ -232,7 +245,7 @@ export function ProjectHeader() {
             Project <ChevronDown size={14} />
           </button>
           {menu && (
-            <div className="cg-menu__list" role="menu">
+            <div className="cg-menu__list glass-popover" role="menu">
               {item('Project context (brain/history.md)', <History size={14} />, () => void openHistory(), { testId: 'open-history' })}
               {imported && item('Refresh from folder', <FolderSync size={14} />, run)}
               {snap.capabilities.reset && item('Reset exercise', <RotateCcw size={14} />, () => void resetSample(), { disabled: busy, testId: 'reset' })}

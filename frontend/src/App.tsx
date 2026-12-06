@@ -1,23 +1,25 @@
 import { useEffect } from 'react';
+import { MotionConfig } from 'motion/react';
 import { Renderer } from '@openuidev/react-lang';
 import { ThemeProvider } from '@openuidev/react-ui';
+import { GlassBackdrop } from '@/components/glass/GlassBackdrop';
 import { library } from '@/openui/library';
 import { ENTRY_LAYOUT, WORKSPACE_LAYOUT } from '@/openui/layouts';
 import { useStore } from '@/state/store';
 
-/** OpenUI dark theme mapped to the workspace palette. */
+/** OpenUI dark theme mapped to the workspace's obsidian palette (see styles/flagship.css). */
 const darkTheme = {
-  background: '#0C0E12',
-  foreground: '#13161B',
-  popoverBackground: '#191D24',
-  sunkLight: '#13161B',
-  sunk: '#0C0E12',
-  sunkDeep: '#090A0D',
-  elevatedLight: '#191D24',
-  elevated: '#191D24',
-  elevatedStrong: '#222832',
-  borderDefault: '#30343C',
-  borderInteractive: '#3D424B',
+  background: '#09090B',
+  foreground: '#111115',
+  popoverBackground: '#141418',
+  sunkLight: '#111115',
+  sunk: '#09090B',
+  sunkDeep: '#060608',
+  elevatedLight: '#16161B',
+  elevated: '#16161B',
+  elevatedStrong: '#1F1F26',
+  borderDefault: '#26262C',
+  borderInteractive: '#34343C',
   borderAccent: '#83A6D3',
   textNeutralPrimary: '#E4E8EF',
   textNeutralSecondary: '#9299A5',
@@ -36,13 +38,17 @@ export function App() {
     void useStore.getState().init();
   }, []);
   return (
-    <ThemeProvider mode="dark" darkTheme={darkTheme}>
-      <Renderer
-        response={screen === 'entry' ? ENTRY_LAYOUT : WORKSPACE_LAYOUT}
-        library={library}
-        isStreaming={false}
-        onError={(errors) => errors.length > 0 && console.error('OpenUI layout error', JSON.stringify(errors))}
-      />
-    </ThemeProvider>
+    // reducedMotion="user": with prefers-reduced-motion, motion drops transform and layout animation.
+    <MotionConfig reducedMotion="user">
+      <GlassBackdrop />
+      <ThemeProvider mode="dark" darkTheme={darkTheme}>
+        <Renderer
+          response={screen === 'entry' ? ENTRY_LAYOUT : WORKSPACE_LAYOUT}
+          library={library}
+          isStreaming={false}
+          onError={(errors) => errors.length > 0 && console.error('OpenUI layout error', JSON.stringify(errors))}
+        />
+      </ThemeProvider>
+    </MotionConfig>
   );
 }

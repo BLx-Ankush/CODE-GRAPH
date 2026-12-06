@@ -64,7 +64,7 @@ export function DiagnosticsLegend({ level }: { level: Level }) {
     <div className="cg-diag" ref={ref}>
       <button
         type="button"
-        className={cls('cg-diag__btn', open && 'is-open', focus && 'is-focused')}
+        className={cls('cg-diag__btn glass-hud', open && 'is-open', focus && 'is-focused')}
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-label={`Diagnostics and graph legend${flagged ? `: ${flagged} flagged at this level` : ''}`}
@@ -75,7 +75,7 @@ export function DiagnosticsLegend({ level }: { level: Level }) {
         {focus && <span className="cg-diag__dot" aria-hidden="true" />}
       </button>
       {open && (
-        <div className="cg-diag__pop" role="dialog" aria-label="Diagnostics and graph legend" data-testid="diagnostics-popover">
+        <div className="cg-diag__pop glass-popover" role="dialog" aria-label="Diagnostics and graph legend" data-testid="diagnostics-popover">
           <header>
             <strong>Diagnostics</strong>
             <span className="cg-muted">this level</span>

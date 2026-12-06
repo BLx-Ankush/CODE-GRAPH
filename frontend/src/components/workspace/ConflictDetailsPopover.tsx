@@ -1,13 +1,33 @@
 // Anchored diagnostic panel for a "?" marker: intended, observed, why, where,
 // what else is affected, evidence, and actions. Content is composed from the
 // snapshot (graph/explain.ts); unsupported intentions are never invented.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useOnViewportChange } from '@xyflow/react';
+import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { Bot, Crosshair, FileSearch, Route, Wrench, X } from 'lucide-react';
+import { panelPresence } from '@/components/motion';
 import { explainNode, type Sourced } from '@/graph/explain';
 import { spanText } from '@/graph/model';
 import { useStore } from '@/state/store';
 import { cls } from '@/lib/motion';
+
+// Compiler codes (TS2304) and file:line spans (src/auth/auth.ts:46) read as code.
+const CODE = /(\bTS\d{3,5}\b|[\w@.-]+(?:\/[\w@.-]+)*\.(?:tsx?|mts|cts|jsx?|mjs|cjs|json|md):\d+(?:[-–]\d+)?)/g;
+
+/** Wraps compiler codes and source locations inside `text` in code pills; the text itself is unchanged. */
+export function CodePills({ text }: { text: string }): ReactNode {
+  const parts = text.split(CODE);
+  if (parts.length === 1) return text;
+  return parts.map((p, i) =>
+    i % 2 ? (
+      <span key={i} className="code-pill">
+        {p}
+      </span>
+    ) : (
+      p
+    ),
+  );
+}
 
 function Lines({ items, empty }: { items: Sourced[]; empty: string }) {
   if (!items.length) return <p className="cg-pop__empty">{empty}</p>;
@@ -15,8 +35,12 @@ function Lines({ items, empty }: { items: Sourced[]; empty: string }) {
     <ul className="cg-pop__lines">
       {items.map((x, i) => (
         <li key={i} className={cls(x.tone && `tone-${x.tone}`)}>
-          <span className="cg-pop__text">{x.text}</span>
-          <span className="cg-pop__src">{x.source}</span>
+          <span className="cg-pop__text">
+            <CodePills text={x.text} />
+          </span>
+          <span className="cg-pop__src">
+            <CodePills text={x.source} />
+          </span>
         </li>
       ))}
     </ul>
@@ -25,9 +49,20 @@ function Lines({ items, empty }: { items: Sourced[]; empty: string }) {
 
 const TITLE = { direct: 'Conflict detected', contains: 'Conflict inside', affected: 'Potentially affected' } as const;
 
-/** `anchor` changes whenever node positions change (a drag), so the panel follows its node. */
-export function ConflictDetailsPopover({ containerRef, anchor }: { containerRef: RefObject<HTMLDivElement | null>; anchor?: unknown }) {
+type Props = { containerRef: RefObject<HTMLDivElement | null>; anchor?: unknown };
+
+/**
+ * Enters with a short rise from its node and leaves faster (motion presence, one panel at a
+ * time). While it leaves it ignores the pointer, so a click lands on what is behind it.
+ */
+export function ConflictDetailsPopover(props: Props) {
   const target = useStore((s) => s.conflictTarget);
+  return <AnimatePresence mode="wait">{target && <ConflictPanel key={target} target={target} {...props} />}</AnimatePresence>;
+}
+
+/** `anchor` changes whenever node positions change (a drag), so the panel follows its node. */
+function ConflictPanel({ containerRef, anchor, target }: Props & { target: string }) {
+  const present = useIsPresent();
   const idx = useStore((s) => s.idx);
   const conflicts = useStore((s) => s.conflicts);
   const history = useStore((s) => s.history.data);
@@ -68,10 +103,11 @@ export function ConflictDetailsPopover({ containerRef, anchor }: { containerRef:
   const hasFix = ex.rootCauses.some((d) => d.moduleId && !d.coverageLimit) && caps?.suggest && caps.preview;
   const severity = conflicts.get(target)?.severity;
   return (
-    <div
+    <motion.div
       ref={ref}
-      className={cls('cg-pop', kind && `cg-pop--${kind}`, severity === 'error' && kind !== 'affected' && 'is-error')}
-      style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}
+      className={cls('cg-pop glass-popover', kind && `cg-pop--${kind}`, severity === 'error' && kind !== 'affected' && 'is-error', !present && 'is-exiting')}
+      style={pos ? { left: pos.left, top: pos.top, transformOrigin: pos.side === 'right' ? 'left top' : 'right top' } : { visibility: 'hidden' }}
+      {...panelPresence}
       role="dialog"
       aria-modal="false"
       aria-labelledby="cg-pop-title"
@@ -122,7 +158,7 @@ export function ConflictDetailsPopover({ containerRef, anchor }: { containerRef:
               {ex.where.map((w) => (
                 <li key={w.diagnostic.id}>
                   <button type="button" className="cg-linkish" onClick={() => a.selectIssue(w.diagnostic.id)} data-testid="pop-location">
-                    <code>{w.text}</code>
+                    <code className="code-pill is-link">{w.text}</code>
                   </button>
                   <span>
                     {w.fn ? `${w.fn}()` : 'module level'}
@@ -178,6 +214,6 @@ export function ConflictDetailsPopover({ containerRef, anchor }: { containerRef:
           <Wrench size={14} /> Fix with AI
         </button>
       </footer>
-    </div>
+    </motion.div>
   );
 }

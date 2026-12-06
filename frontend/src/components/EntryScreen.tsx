@@ -1,7 +1,8 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
-import { Button, Callout, Card } from '@openuidev/react-ui';
-import { Loader2, Trash2 } from 'lucide-react';
+import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { Button, Callout } from '@openuidev/react-ui';
+import { ArrowRight, FolderOpen, Loader2, Store, Trash2 } from 'lucide-react';
 import type { ProjectSummary } from '@/api/routes';
+import { useGlassPane } from '@/lib/glass/registry';
 import { cls } from '@/lib/motion';
 import { useStore } from '@/state/store';
 import { JobStatus } from './JobStatus';
@@ -9,6 +10,32 @@ import { Tag } from '@openuidev/react-ui';
 
 const ExampleDataTag = () => <Tag size="sm" variant="warning" text="Example data" />;
 import { useFolderPicker } from './FolderPicker';
+
+/**
+ * One entry action as a glass bento card: the WebGL backdrop refracts under it, a soft
+ * spotlight follows the pointer (fine pointers only) and the card presses in on click.
+ */
+function BentoAction({ title, body, cta, icon, onClick, disabled, testId, primary }: { title: string; body: string; cta: string; icon: ReactNode; onClick: () => void; disabled?: boolean; testId: string; primary?: boolean }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useGlassPane(ref, { radius: 16, strength: primary ? 1 : 0.8 });
+  const spot = (e: PointerEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`);
+  };
+  return (
+    <button ref={ref} type="button" className={cls('cg-bento__card', primary && 'is-primary')} onClick={onClick} onPointerMove={spot} disabled={disabled} data-testid={testId}>
+      <span className="cg-bento__icon" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="cg-bento__title">{title}</span>
+      <span className="cg-bento__body">{body}</span>
+      <span className="cg-bento__cta" aria-hidden="true">
+        {cta} <ArrowRight size={14} />
+      </span>
+    </button>
+  );
+}
 
 export function ConnectionStatus() {
   const connection = useStore((s) => s.connection);
@@ -89,6 +116,8 @@ function RecentProjects({ disabled }: { disabled: boolean }) {
   const [confirm, setConfirm] = useState<{ id: string; removing: boolean; error?: string } | null>(null);
   const [status, setStatus] = useState('');
   const listRef = useRef<HTMLUListElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  useGlassPane(cardRef, { radius: 16, strength: 0.7 });
 
   // Focus moves after React has re-rendered the list (the confirmation mounts, or a row disappears).
   const focusLater = (find: (list: HTMLUListElement) => HTMLElement | null | undefined) =>
@@ -128,8 +157,10 @@ function RecentProjects({ disabled }: { disabled: boolean }) {
   };
 
   return (
-    <Card variant="sunk" className="cg-recent">
-      <h2 className="cg-section__title">Projects on this service</h2>
+    <section className="cg-recent cg-glass-card" ref={cardRef} aria-labelledby="recent-title">
+      <h2 className="cg-section__title" id="recent-title">
+        Projects on this service
+      </h2>
       <ul className="cg-list" ref={listRef}>
         {recent.map((p, i) => {
           const imported = p.projectKind !== 'sample';
@@ -206,7 +237,7 @@ function RecentProjects({ disabled }: { disabled: boolean }) {
       <p className="cg-recent__status" role="status" data-testid="remove-status">
         {status}
       </p>
-    </Card>
+    </section>
   );
 }
 
@@ -235,19 +266,13 @@ export function EntryScreen() {
 
         <ConnectionStatus />
 
-        <div className="cg-entry__actions">
+        <div className="cg-bento">
           {example ? (
-            <Button variant="primary" size="large" onClick={() => void importExample()} disabled={busy} data-testid="open-folder">
-              Open example import · notes-app
-            </Button>
+            <BentoAction primary icon={<FolderOpen size={18} />} title="Open example import · notes-app" body="A recorded import of a small TypeScript CLI, with partial coverage from a missing package." cta="Open" onClick={() => void importExample()} disabled={busy} testId="open-folder" />
           ) : (
-            <Button variant="primary" size="large" onClick={picker.open} disabled={busy || offline} data-testid="open-folder">
-              Open a TypeScript project
-            </Button>
+            <BentoAction primary icon={<FolderOpen size={18} />} title="Open a TypeScript project" body="Pick a folder. The local service analyzes a copy with the TypeScript compiler and never writes to your folder." cta="Choose folder" onClick={picker.open} disabled={busy || offline} testId="open-folder" />
           )}
-          <Button variant="secondary" size="large" onClick={() => void openProject('shop')} disabled={busy || offline} data-testid="try-sample">
-            Try Shop{example ? ' (example)' : ''}
-          </Button>
+          <BentoAction icon={<Store size={18} />} title={`Try Shop${example ? ' (example)' : ''}`} body="The bundled sample project: trace a conflict to its line, compare Builder fixes and try Learning mode." cta="Open sample" onClick={() => void openProject('shop')} disabled={busy || offline} testId="try-sample" />
           {picker.input}
         </div>
 

@@ -2,7 +2,9 @@
 // line cursor, Enter selects the narrowest graph node for that line, Escape
 // returns focus to the graph. A selected statement gets a statement inspector.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Bot, X } from 'lucide-react';
+import { drawerPresence, useLatest } from '@/components/motion';
 import { explainNode } from '@/graph/explain';
 import { functionOf, labelOf, narrowestNodeAt, qualifiedLabel, spanText, statementDependencies } from '@/graph/model';
 import { cls, useReducedMotion } from '@/lib/motion';
@@ -134,8 +136,14 @@ function StatementInspector({ stmtId }: { stmtId: string }) {
   );
 }
 
+/** The drawer slides in from the side it docks to and leaves faster; its content stays while it leaves. */
 export function SourceCodeViewer() {
-  const source = useStore((s) => s.source);
+  const open = useStore((s) => !!s.source && !!s.idx);
+  return <AnimatePresence mode="wait">{open && <SourcePane key="source" />}</AnimatePresence>;
+}
+
+function SourcePane() {
+  const source = useLatest(useStore((s) => s.source));
   const snap = useStore((s) => s.snapshot);
   const idx = useStore((s) => s.idx);
   const selection = useStore((s) => s.selection.nodeId);
@@ -196,7 +204,7 @@ export function SourceCodeViewer() {
   const cursorNode = narrowestNodeAt(idx, source.path, cursor);
 
   return (
-    <aside className="cg-source" aria-label="Source code" data-testid="source-pane">
+    <motion.aside className="cg-source" aria-label="Source code" data-testid="source-pane" {...drawerPresence}>
       <header className="cg-source__head">
         <div className="cg-source__title">
           <span className="cg-source__path" data-testid="source-path">
@@ -216,7 +224,7 @@ export function SourceCodeViewer() {
       ) : (
         <div
           ref={bodyRef}
-          className="cg-source__body"
+          className="cg-source__body cg-scroll-fade"
           tabIndex={0}
           role="listbox"
           aria-label={`Source of ${source.path}. Arrow keys move the line, Enter selects its component, Escape returns to the graph.`}
@@ -264,6 +272,6 @@ export function SourceCodeViewer() {
         Line {cursor}
         {cursorNode ? ` · ${cursorNode.kind} ${cursorNode.label.slice(0, 48)}` : ''} · Enter selects it · Esc returns to the graph
       </footer>
-    </aside>
+    </motion.aside>
   );
 }
