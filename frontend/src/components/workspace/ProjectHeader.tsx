@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Database, Download, FolderSync, FolderTree, History, LogOut, PanelRight, Play, RotateCcw, X } from 'lucide-react';
 import { ExampleClient } from '@/api/examples';
 import type { DependencySummary } from '@/api/types';
+import { buildText } from '@/graph/model';
 import { useStore } from '@/state/store';
 import { cls } from '@/lib/motion';
 import { useFolderPicker } from '../FolderPicker';
@@ -61,12 +62,14 @@ function StatusDetails() {
   const ref = useDismiss(open, close);
   const failedBuild = snap.buildStatus === 'failed';
   const partialBuild = snap.buildStatus === 'partial';
+  const build = buildText(snap.buildStatus);
   const partialCoverage = snap.coverage.status === 'partial';
   const ds = snap.diagnostics;
   const errors = ds.filter((d) => !d.coverageLimit && d.severity === 'error').length;
   const warnings = ds.filter((d) => !d.coverageLimit && d.severity === 'warning').length;
   const notes = ds.filter((d) => d.coverageLimit).length;
-  const compile = snap.checks.find((c) => c.kind === 'compile');
+  const compiles = snap.checks.filter((c) => c.kind === 'compile');
+  const compile = compiles[0];
   const behavior = snap.checks.filter((c) => c.kind === 'behavior');
   const passed = behavior.filter((c) => c.status === 'passed').length;
   const failed = snap.checks.filter((c) => c.status === 'failed').length;
@@ -78,9 +81,9 @@ function StatusDetails() {
         <span className="cg-status__rev" data-testid="revision">
           {snap.revision}
         </span>
-        <span className={cls('cg-status__item', failedBuild ? 'is-danger' : partialBuild ? 'is-warning' : 'is-ok')} data-testid="build-status-pill">
-          <StatusDot tone={failedBuild ? 'danger' : partialBuild ? 'warning' : 'success'} />
-          {failedBuild ? 'Build failed' : partialBuild ? 'Build partial' : 'Build passed'}
+        <span className={cls('cg-status__item', build.cls)} data-testid="build-status-pill">
+          <StatusDot tone={build.tone} />
+          {build.pill}
         </span>
         {partialCoverage && (
           <span className="cg-status__item is-warning" title={reasons.join('\n')} data-testid="coverage-status">
@@ -105,11 +108,26 @@ function StatusDetails() {
             <dd>{new Date(snap.publishedAt).toLocaleString()}</dd>
             <dt>Build</dt>
             <dd className={cls(failedBuild && 'is-danger', partialBuild && 'is-warning')}>
-              {failedBuild ? 'Failed' : partialBuild ? 'Partial' : 'Passed'}
-              {compile ? ` · ${compile.name}: ${compile.detail ?? compile.status}` : ''}
+              {build.word}
+              {compiles.map((c) => ` · ${c.name}: ${c.detail || c.status}`).join('')}
               {behavior.length ? ` · ${passed}/${behavior.length} behavior checks passed` : ''}
               {failed && !compile ? ` · ${plural(failed, 'check')} failed` : ''}
             </dd>
+            {snap.languages && snap.languages.length > 0 && (
+              <>
+                <dt>Languages</dt>
+                <dd data-testid="status-languages">
+                  <ul>
+                    {snap.languages.map((l) => (
+                      <li key={l.id} className={cls(!l.analyzer && 'is-warning')}>
+                        {l.name}: {plural(l.files, 'file')}
+                        {l.analyzer ? ` · ${plural(l.modules, 'module')} mapped by ${l.analyzer}${l.compiled ? '' : ', not compiled'}` : ' · not analyzed yet'}
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </>
+            )}
             <dt>Findings</dt>
             <dd>
               {plural(errors, 'error')}, {plural(warnings, 'warning')}

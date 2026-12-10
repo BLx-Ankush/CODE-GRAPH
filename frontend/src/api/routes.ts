@@ -6,6 +6,7 @@ import type {
   BuilderOption,
   EdgeKind,
   HistoryEntry,
+  LanguageId,
   Origin,
   Preview,
   ProjectKind,
@@ -29,6 +30,9 @@ export interface Health {
   node: string;
   sample: { projectId: string; activeRevision: string | null; workingCopyPath: string };
   ai: { mode: 'live' | 'recorded'; provider: string; model: string; liveConfigured: boolean };
+  /** Recognized languages and whether an analyzer maps them. Absent from older services and recorded examples. */
+  languages?: { id: LanguageId; name: string; extensions: string[]; analyzed: boolean }[];
+  limits?: { maxFiles: number; maxBytes: number };
   dataDir: string;
 }
 

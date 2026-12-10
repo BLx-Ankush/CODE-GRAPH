@@ -545,6 +545,9 @@ input {
 .cg-status__item.is-warning {
   color: var(--cg-warning-text);
 }
+.cg-status__item.is-neutral {
+  color: var(--cg-text-2);
+}
 .cg-status__chev {
   color: var(--cg-text-3);
   margin-left: -4px;

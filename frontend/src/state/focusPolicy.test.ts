@@ -29,6 +29,13 @@ describe('focus policy: dock mode', () => {
     expect(p.barActions).toEqual(['drill']);
   });
 
+  it('shows who uses a table or remote system, offers questions, never Builder', () => {
+    const p = at({ selected: { kind: 'resource', path: null } });
+    expect(p.dock).toBe('module-focus');
+    expect(p.dockActions).toEqual(['ask']);
+    expect(p.barActions).toEqual([]);
+  });
+
   it('keeps module source collapsed until it is asked for', () => {
     const m = { kind: 'module' as const, path: 'src/a.ts' };
     expect(at({ selected: m }).showSource).toBe(false);

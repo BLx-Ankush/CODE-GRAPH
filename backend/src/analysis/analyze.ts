@@ -1,35 +1,24 @@
 import ts from 'typescript';
 import path from 'node:path';
 import type {
-  BuildStatus, Coverage, DataFlow, Diagnostic, Evidence, FlowEdge, FlowKind, GraphEdge, GraphNode, SourceFile, Span,
+  BuildStatus, DataFlow, Diagnostic, Evidence, FlowEdge, FlowKind, GraphEdge, GraphNode, SourceFile, Span,
 } from '../types.js';
 import { shortHash } from '../util.js';
 import { isScriptPath, isSourcePath, isTestPath, isToolingConfig } from '../project/paths.js';
+import type { AdapterOutput, Manifest } from './adapter.js';
+import type { FeatureGroups } from './groups.js';
 
 export const ROOT = '/project';
 export const TS_VERSION = ts.version;
 const libDir = path.dirname(ts.getDefaultLibFilePath({})).replace(/\\/g, '/');
 const libCache = new Map<string, ts.SourceFile>();
 
-export interface Manifest {
-  name?: string;
-  features?: { name: string; description?: string; paths: string[] }[];
-  modules?: Record<string, { label?: string; description?: string }>;
-}
-
-export interface AnalysisResult {
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  flowEdges: FlowEdge[];
-  dataFlows: DataFlow[];
-  diagnostics: Diagnostic[];
-  buildStatus: BuildStatus;
-  coverage: Coverage;
+/** The TypeScript adapter's output: the common adapter output plus what the check runner and Builder need. */
+export interface TypeScriptAnalysis extends AdapterOutput {
   checkFileImports: Record<string, string[]>;
   checkFileErrors: Record<string, string[]>;
   compilerOptions: ts.CompilerOptions;
   importStyle: 'extensionless' | 'js-extension';
-  appName: string;
 }
 
 const DEFAULT_OPTIONS: ts.CompilerOptions = {
@@ -234,22 +223,16 @@ interface RawDiag {
   coverageLimit: boolean;
 }
 
-export function analyzeProject(input: { displayName: string; files: SourceFile[]; checkFiles?: SourceFile[]; packages?: PackageMount[] }): AnalysisResult {
-  const fileMap = new Map<string, string>();
-  for (const f of input.files) fileMap.set(f.path, f.content);
-  const checkPaths = new Set((input.checkFiles ?? []).map((f) => f.path));
-  for (const f of input.checkFiles ?? []) fileMap.set(f.path, f.content);
+/**
+ * The TypeScript and JavaScript adapter. `files` holds every accepted file plus the behavior-check files
+ * (`checkPaths`), so module resolution sees tsconfig.json, package.json and the checks' imports.
+ */
+export function analyzeTypeScript(input: { files: Map<string, string>; checkPaths: Set<string>; packages?: PackageMount[]; manifest: Manifest; groups: FeatureGroups }): TypeScriptAnalysis {
+  const fileMap = input.files;
+  const checkPaths = input.checkPaths;
   const host = createHost(fileMap, input.packages ?? []);
   const { options, notes, reasons, configDiags } = loadOptions(fileMap, host);
-  let manifest: Manifest = {};
-  const manifestText = fileMap.get('codegraph.json');
-  if (manifestText) {
-    try {
-      manifest = JSON.parse(manifestText);
-    } catch {
-      reasons.push('codegraph.json could not be parsed; folder-based feature groups were used.');
-    }
-  }
+  const manifest = input.manifest;
   const sourcePaths = [...fileMap.keys()].filter(isSourcePath).sort();
   const tooling = sourcePaths.filter((p) => !checkPaths.has(p) && !isTestPath(p) && isToolingConfig(p));
   const displayed = new Set(sourcePaths.filter((p) => !checkPaths.has(p) && !isTestPath(p) && !p.endsWith('.d.ts') && !isToolingConfig(p)));
@@ -277,35 +260,10 @@ export function analyzeProject(input: { displayName: string; files: SourceFile[]
   let jsExt = 0;
   let extless = 0;
 
-  const appName = manifest.name ?? input.displayName;
-  nodes.push({ id: 'app', kind: 'application', label: appName, parentId: null, span: null });
-  const features = new Map<string, GraphNode>();
-
   const spanOf = (sf: ts.SourceFile, node: ts.Node, rel: string): Span => {
     const s = sf.getLineAndCharacterOfPosition(node.getStart(sf));
     const e = sf.getLineAndCharacterOfPosition(node.getEnd());
     return { path: rel, startLine: s.line + 1, endLine: e.line + 1, startColumn: s.character + 1, endColumn: e.character + 1 };
-  };
-
-  const featureFor = (p: string) => {
-    const mf = manifest.features?.find((f) => f.paths.some((pre) => p === pre || p.startsWith(pre.endsWith('/') ? pre : pre + '/')));
-    let name: string;
-    let description: string | undefined;
-    if (mf) {
-      name = mf.name;
-      description = mf.description;
-    } else {
-      const parts = p.split('/');
-      const segs = ['src', 'lib', 'app', 'source'].includes(parts[0]) && parts.length > 1 ? parts.slice(1) : parts;
-      name = segs.length > 1 ? segs[0] : 'root';
-    }
-    const id = `feature:${name}`;
-    if (!features.has(id)) {
-      const n: GraphNode = { id, kind: 'feature', label: name, parentId: 'app', span: null, detail: description ? { description } : undefined };
-      features.set(id, n);
-      nodes.push(n);
-    }
-    return id;
   };
 
   const moduleLabel = (p: string) => {
@@ -409,13 +367,13 @@ export function analyzeProject(input: { displayName: string; files: SourceFile[]
   for (const rel of [...displayed].sort()) {
     const sf = program.getSourceFile(`${ROOT}/${rel}`);
     if (!sf) continue;
-    const featureId = featureFor(rel);
+    const featureId = input.groups.featureFor(rel);
     const moduleId = `module:${rel}`;
     const lines = sf.getLineAndCharacterOfPosition(sf.getEnd()).line + 1;
     nodes.push({
       id: moduleId, kind: 'module', label: moduleLabel(rel), parentId: featureId,
       span: { path: rel, startLine: 1, endLine: lines },
-      detail: { path: rel, description: manifest.modules?.[rel]?.description, contentHash: shortHash(sf.text) },
+      detail: { path: rel, description: manifest.modules?.[rel]?.description, contentHash: shortHash(sf.text), language: isScriptPath(rel) ? 'javascript' : 'typescript' },
     });
     ranges.push({ id: moduleId, path: rel, pos: 0, end: sf.getEnd() + 1 });
     for (const st of sf.statements) {
@@ -548,7 +506,8 @@ export function analyzeProject(input: { displayName: string; files: SourceFile[]
           else if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.EqualsToken) resultBinding = clip(p.left.getText(sf), 40);
           dataFlows.push({
             fromId: own, toId: r.fnId, span,
-            bindings: params.map((pd, i) => ({ parameter: pd.name.getText(sf), argument: args[i] ? clip(args[i].getText(sf), 60) : '(default)' })),
+            // The parameter is declared in the callee's file, which may not be this one.
+            bindings: params.map((pd, i) => ({ parameter: pd.name.getText(pd.getSourceFile()), argument: args[i] ? clip(args[i].getText(sf), 60) : '(default)' })),
             resultBinding,
           });
         } else if (r.unresolved && (!isScriptPath(rel) || options.checkJs)) {
@@ -668,12 +627,19 @@ export function analyzeProject(input: { displayName: string; files: SourceFile[]
 
   const hasRealError = diagnostics.some((d) => d.severity === 'error' && !d.coverageLimit);
   const uniqueReasons = [...new Set(reasons)];
+  const status: BuildStatus = hasRealError ? 'failed' : uniqueReasons.length ? 'partial' : 'passed';
+  const errorCount = diagnostics.filter((d) => d.severity === 'error' && !d.coverageLimit).length;
   return {
     nodes, edges, flowEdges, dataFlows, diagnostics,
-    buildStatus: hasRealError ? 'failed' : uniqueReasons.length ? 'partial' : 'passed',
-    coverage: { status: uniqueReasons.length ? 'partial' : 'complete', reasons: uniqueReasons, notes },
+    compile: {
+      ran: true,
+      tool: `TypeScript ${TS_VERSION} type check`,
+      status,
+      detail: status === 'failed' ? `${errorCount} error(s)` : status === 'partial' ? 'No project errors; coverage is partial' : 'No errors',
+    },
+    reasons: uniqueReasons,
+    notes,
     checkFileImports, checkFileErrors, compilerOptions: options,
     importStyle: jsExt > extless ? 'js-extension' : 'extensionless',
-    appName,
   };
 }

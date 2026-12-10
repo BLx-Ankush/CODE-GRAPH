@@ -7,7 +7,8 @@ import { computePositions } from '@/state/positions';
 import { classifyPrompt } from '@/state/prompt';
 import { computeConflicts } from './conflicts';
 import { explainNode } from './explain';
-import { aggregateFeatureEdges, aggregateModuleEdges, buildIndex, fileTree, healthText, moduleOf, narrowestNodeAt, type GraphIndex } from './model';
+import { aggregateFeatureEdges, aggregateModuleEdges, buildIndex, buildText, fileTree, healthText, moduleOf, narrowestNodeAt, type GraphIndex } from './model';
+import { typeLabelOf } from './languages';
 import { autoLayout, buildLevel, placeNew, type Level, type LevelInput, type Scope } from './layout';
 import { overlaps, pack } from './pack';
 
@@ -197,6 +198,28 @@ describe('folder filter and tree', () => {
     expect(shouldKeep('app/src/a.ts')).toBe(true);
     expect(shouldKeep('app/node_modules/x/index.d.ts')).toBe(false);
     expect(shouldKeep('app/brain/history.md')).toBe(false);
+  });
+  it('keeps source in other recognized languages, skips their build output and secrets', () => {
+    for (const p of ['app/src/main/java/com/x/Api.java', 'app/svc/worker.py', 'app/cbl/COACTUPC.CBL', 'app/cpy/CVACT01Y.cpy', 'app/jcl/ACCTFILE.jcl', 'app/go/main.go']) expect(shouldKeep(p)).toBe(true);
+    for (const p of ['app/target/classes/X.java', 'app/.venv/lib/site.py', 'app/svc/__pycache__/w.py', 'app/.env', 'app/certs/server.key', 'app/data/ACCTDATA.txt']) expect(shouldKeep(p)).toBe(false);
+  });
+  it('names each level in the language of the node', () => {
+    const s = structuredClone(healthy);
+    s.nodes.push(
+      { id: 'feature:billing', kind: 'feature', label: 'billing', parentId: 'app', span: null },
+      { id: 'module:src/billing/Invoice.java', kind: 'module', label: 'Invoice', parentId: 'feature:billing', span: { path: 'src/billing/Invoice.java', startLine: 1, endLine: 9 }, detail: { path: 'src/billing/Invoice.java', language: 'java' } },
+      { id: 'fn:src/billing/Invoice.java#total', kind: 'function', label: 'total', parentId: 'module:src/billing/Invoice.java', span: null },
+      { id: 'module:app/cbl/COBIL00C.cbl', kind: 'module', label: 'COBIL00C', parentId: 'feature:billing', span: null, detail: { path: 'app/cbl/COBIL00C.cbl' } },
+      { id: 'res:table:ACCOUNT', kind: 'resource', label: 'ACCOUNT', parentId: 'feature:@external', span: null, detail: { resourceType: 'table' } },
+    );
+    const i = buildIndex(s);
+    expect(typeLabelOf(i, 'module:src/billing/Invoice.java')).toBe('Class');
+    expect(typeLabelOf(i, 'fn:src/billing/Invoice.java#total')).toBe('Method');
+    expect(typeLabelOf(i, 'module:app/cbl/COBIL00C.cbl')).toBe('Program');
+    expect(typeLabelOf(i, 'res:table:ACCOUNT')).toBe('Table');
+    expect(typeLabelOf(i, 'module:src/auth/auth.ts')).toBe('Module');
+    expect(buildText('unchecked').pill).toBe('Not compiled');
+    expect(buildText('passed').pill).toBe('Build passed');
   });
   it('keeps JavaScript sources, skips bundles, static and vendored scripts', () => {
     expect(shouldKeep('app/frontend/src/App.jsx')).toBe(true);

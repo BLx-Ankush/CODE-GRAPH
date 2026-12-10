@@ -700,10 +700,10 @@ export const useStore = create<Store>()((set, get) => {
       if (!picked) return;
       const { client } = get();
       const fresh = bind('import');
-      job('import', { status: 'running', stage: `Reading ${picked.files.length} TypeScript and config files from ${picked.rootName}…`, progress: undefined, message: undefined });
+      job('import', { status: 'running', stage: `Reading ${picked.files.length} source and project files from ${picked.rootName}…`, progress: undefined, message: undefined });
       try {
         const snap = await client.importProject({ displayName: picked.rootName, files: picked.files, stripRootFolder: true }, (p) => {
-          job('import', { progress: p, stage: p.phase === 'transfer' ? `Transferring ${picked.rootName}` : `Installing the npm packages ${picked.rootName} declares (only the first time), then analyzing it with the TypeScript compiler…` });
+          job('import', { progress: p, stage: p.phase === 'transfer' ? `Transferring ${picked.rootName}` : `Analyzing ${picked.rootName}: npm packages it declares are installed the first time, then each language's analyzer maps it…` });
         });
         if (!fresh()) return;
         setSnapshot(snap, 'import');

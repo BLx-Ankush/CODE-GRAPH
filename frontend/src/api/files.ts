@@ -1,10 +1,12 @@
-// Reads a folder chosen with <input webkitdirectory>. The filter matches
-// FRONTEND_INTEGRATION.md §4 plus JavaScript sources (mapped, not
-// type-checked); the backend filters again on its own (project/paths.ts).
+// Reads a folder chosen with <input webkitdirectory>. It keeps source code in every recognized language
+// (graph/languages.ts) and the project files the analysis reads, and skips build output, dependencies and
+// secrets; the backend filters again on its own (project/paths.ts).
 import type { SourceFile } from './types';
+import { languageOfPath } from '@/graph/languages';
 
-export const SKIP = /(^|\/)(node_modules|dist|build|out|\.git|\.svn|\.hg|coverage|brain|\.next|\.turbo|\.cache|__checks__|\.vscode|\.idea|\.wrangler|\.vercel|\.netlify|\.svelte-kit)\//;
-export const KEEP = /\.(ts|tsx|mts|cts)$|(^|\/)(tsconfig[^/]*|package|codegraph)\.json$/;
+export const SKIP = /(^|\/)(node_modules|dist|build|out|\.git|\.svn|\.hg|coverage|brain|\.next|\.turbo|\.cache|__checks__|\.vscode|\.idea|\.wrangler|\.vercel|\.netlify|\.svelte-kit|target|__pycache__|\.venv|venv|\.tox|\.mypy_cache|\.pytest_cache|\.gradle)\//;
+const PROJECT_FILES = /(^|\/)(tsconfig[^/]*|package|codegraph)\.json$/;
+const SECRET = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|pfx)|id_rsa.*|\.npmrc)$/i;
 /** JavaScript is kept unless it is minified, vendored or copied as a static asset. */
 const SCRIPT = /\.(js|jsx|mjs|cjs)$/i;
 const STATIC_SCRIPT = /(^|\/)(public|static|vendor)\/|\.min\.[cm]?js$/i;
@@ -24,9 +26,9 @@ export function relativePathOf(file: File): string {
 }
 
 export function shouldKeep(path: string, size = 0): boolean {
-  if (SKIP.test(path)) return false;
+  if (SKIP.test(path) || SECRET.test(path)) return false;
   if (SCRIPT.test(path)) return !STATIC_SCRIPT.test(path) && size <= MAX_SCRIPT_BYTES;
-  return KEEP.test(path);
+  return PROJECT_FILES.test(path) || languageOfPath(path) !== null;
 }
 
 export async function readFolder(list: FileList | File[]): Promise<PickedFolder | null> {

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { config } from '../config.js';
-import type { AnalysisResult, PackageMount } from '../analysis/analyze.js';
+import type { AnalysisResult, PackageMount } from '../analysis/workspace.js';
 import type { Check, SourceFile } from '../types.js';
 import { isSourcePath } from '../project/paths.js';
 

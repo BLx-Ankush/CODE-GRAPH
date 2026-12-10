@@ -1,7 +1,35 @@
 // Copied from backend/src/types.ts. Keep in sync with the backend teammate's file.
 // Route response types that the backend does not export live in ./routes.ts.
 
-export type NodeKind = 'application' | 'feature' | 'module' | 'function' | 'statement';
+export type NodeKind = 'application' | 'feature' | 'module' | 'function' | 'statement' | 'resource';
+
+/** Languages CodeGraph recognizes (backend analysis/languages.ts). Only some have an analyzer. */
+export type LanguageId =
+  | 'typescript'
+  | 'javascript'
+  | 'java'
+  | 'python'
+  | 'cobol'
+  | 'jcl'
+  | 'kotlin'
+  | 'scala'
+  | 'go'
+  | 'csharp'
+  | 'c'
+  | 'cpp'
+  | 'ruby'
+  | 'php'
+  | 'rust'
+  | 'swift'
+  | 'fortran'
+  | 'pli'
+  | 'assembler'
+  | 'bms'
+  | 'sql'
+  | 'proto';
+
+/** Things the code uses but does not contain: data stores, files, queues, remote services, programs outside the folder. */
+export type ResourceType = 'database' | 'table' | 'dataset' | 'file' | 'queue' | 'topic' | 'api' | 'program' | 'transaction' | 'screen' | 'cache' | 'auth-provider' | 'package' | 'service';
 
 export interface Span {
   path: string;
@@ -18,6 +46,11 @@ export interface NodeDetail {
   description?: string;
   contentHash?: string;
   path?: string;
+  /** Source language of a module and everything inside it. */
+  language?: LanguageId;
+  /** What the node is in its own language: class, method, program, paragraph, copybook, job, step, route... */
+  role?: string;
+  resourceType?: ResourceType;
 }
 
 export interface GraphNode {
@@ -29,13 +62,19 @@ export interface GraphNode {
   detail?: NodeDetail;
 }
 
-export type EdgeKind = 'calls' | 'imports';
+export type EdgeKind = 'calls' | 'imports' | 'includes' | 'inherits' | 'reads' | 'writes' | 'executes' | 'sends' | 'receives' | 'requests';
+
+/** `exact`: compiler-resolved or explicit in the source. `inferred`: matched by the documented `rule`. Absent means exact. */
+export type Confidence = 'exact' | 'inferred';
 
 export interface GraphEdge {
   fromId: string;
   toId: string;
   kind: EdgeKind;
   span: Span | null;
+  confidence?: Confidence;
+  rule?: string;
+  via?: string;
 }
 
 export type FlowKind = 'next' | 'then' | 'else' | 'body' | 'case' | 'catch' | 'finally';
@@ -123,12 +162,25 @@ export interface NodeHealth {
   affectedBy: string[];
 }
 
-export type BuildStatus = 'passed' | 'failed' | 'partial';
+/** `unchecked`: no compiler ran for any analyzed language, so a passing build is not claimed. */
+export type BuildStatus = 'passed' | 'failed' | 'partial' | 'unchecked';
 
 export interface Coverage {
   status: 'complete' | 'partial';
   reasons: string[];
   notes: string[];
+}
+
+/** One language present in the project, and what CodeGraph did with it. */
+export interface LanguageSummary {
+  id: LanguageId;
+  name: string;
+  files: number;
+  modules: number;
+  /** The analyzer that mapped it, or null when CodeGraph has none for this language yet. */
+  analyzer: string | null;
+  /** Whether a real compiler or type checker ran over it (as opposed to parsing and name resolution only). */
+  compiled: boolean;
 }
 
 export interface Capabilities {
@@ -180,6 +232,8 @@ export interface Snapshot {
   capabilities: Capabilities;
   ai: { mode: 'live' | 'recorded'; liveConfigured: boolean; recordedAvailable: boolean };
   dependencies?: DependencySummary;
+  /** Absent on snapshots analyzed before language adapters existed (TypeScript and JavaScript only). */
+  languages?: LanguageSummary[];
 }
 
 export interface Requirement {

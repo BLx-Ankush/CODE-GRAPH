@@ -41,7 +41,7 @@
 
 | | |
 |---|---|
-| **Input** | A folder on your machine: TypeScript (`.ts`, `.tsx`, `.mts`, `.cts`) and JavaScript (`.js`, `.jsx`, `.mjs`, `.cjs`) with its `package.json` and `tsconfig` files. Up to 500 files or 10 MiB. |
+| **Input** | A folder on your machine with source code in any of 22 recognized languages. TypeScript and JavaScript are mapped today, using the folder's `package.json` and `tsconfig` files. Files in other languages (Java, Python, COBOL, JCL, Go and others) are imported and listed per language, and the coverage notes say they are not on the map yet. Up to 5,000 files or 50 MiB. |
 | **Output** | An interactive map at five levels (application → feature → module → function → statement). It shows compiler findings on the components they belong to, impact paths to the callers, behavior-check results and a project memory file, all from one analyzed revision. |
 | **AI** | Gemini through a schema-validated adapter. **Explorer** answers questions about a component and cites source lines. **Builder** repairs an issue or creates a connected module. **Learning mode** asks you to predict a change's reach before showing it. |
 | **Safety** | Builder candidates are type-checked and run against behavior checks in a Node permission sandbox before they can be applied. CodeGraph never writes to your folder; it works on a managed copy. |
@@ -141,7 +141,7 @@ Here CodeGraph's own backend (`backend/src` with its `package.json` and `tsconfi
 flowchart TB
     subgraph IMPORT["1 · Import"]
         direction LR
-        F["Your folder<br/>TS, JS, package.json, tsconfig"] -->|"read in the browser,<br/>never written"| I["Import filter<br/>500 files, 10 MiB,<br/>secrets and bundles skipped"]
+        F["Your folder<br/>TS, JS, package.json, tsconfig"] -->|"read in the browser,<br/>never written"| I["Import filter<br/>5,000 files, 50 MiB,<br/>secrets and bundles skipped"]
         I --> C["Managed copy<br/>DATA_DIR/projects/ID/working"]
     end
     subgraph ANALYZE["2 · Analyze: every revision and every AI candidate"]
@@ -398,6 +398,7 @@ npm run dev
 |---|---|---|
 | `AI_API_KEY` (or `GEMINI_API_KEY`) | empty | Enables live AI. A key saved in **Settings** (`DATA_DIR/settings.json`) takes precedence over this one, and so do saved model names over `AI_MODEL` and `AI_FALLBACK_MODEL`. |
 | `ALLOWED_ORIGINS` | empty | Extra browser origins allowed to call the API, comma-separated. The Vite dev server and `vite preview` on `localhost` and `127.0.0.1`, and same-origin pages, are always allowed. |
+| `MAX_FILES`, `MAX_MIB` | 5000, 50 | Import limits: accepted files, and their total size in MiB. |
 | `AI_MODE` | `live` | `recorded` never calls the model. |
 | `AI_MODEL`, `AI_FALLBACK_MODEL` | `gemini-flash-latest`, `gemini-flash-lite-latest` | The fallback is used when the primary is rate-limited or unavailable. |
 | `AI_TIMEOUT_MS` | 120000 | Per model call. |
@@ -455,6 +456,7 @@ All results below come from runs on 4 December 2026 (Windows 11, Node 22.22.1). 
 | Browser, real repository | `node e2e/run.mjs --mode real --project <id>` | 7 | A large imported repository stays readable: no overlapping components, large levels split into folders or batches, thousands of findings grouped. The run used an import with 188 modules and 7,064 diagnostics. Read-only. |
 | Browser, offline | `node e2e/run.mjs --mode offline` | 1 | With the service down, the entry screen offers **Retry** and **Try example**. |
 | Backend settings | `cd backend && npm run verify:settings` | 13 | Against a local stand-in for Gemini: a rejected key is never saved, a valid key is used by the next AI call without a restart, rotation, rate-limited keys, model checks, untested saves when Gemini is unreachable, persistence across restarts, fallback to the environment key, the origin policy, read-only mode on Vercel, and no response ever containing a key. |
+| Backend languages | `cd backend && npm run verify:languages` | 7 | Unanalyzed languages are imported and reported. A folder with nothing analyzable is refused, with a message naming what it contains. A registered adapter shares features with TypeScript. Resources go into one external group. Edges to unknown nodes are dropped and counted. A failing adapter leaves the rest of the map. Build status never claims an unchecked language. Maven and Gradle layouts group correctly. |
 | Browser, settings | `node e2e/run.mjs --mode settings` | 6 | Settings from the entry screen and the workspace: rejected key, test and save, rotation while a project is open, Save without testing, removal, Escape. Needs a backend started with `AI_BASE_URL=http://127.0.0.1:8799/v1beta`, no key and a scratch `DATA_DIR`; the mode runs the stand-in itself. |
 | Static checks | `npm run typecheck` in both packages; `npm run build` in `frontend` | | Strict TypeScript in both packages and a production build. |
 
@@ -512,7 +514,7 @@ Base URL `http://127.0.0.1:8787/api/v1`. Every body is JSON and validated with z
 | 404 | `NOT_FOUND` | The project, option, proposal or node no longer exists. |
 | 409 | `STALE_REVISION` | The source moved; `revision` holds the active one. |
 | 409 | `REQUEST_CONFLICT`, `ALREADY_APPLIED`, `SAMPLE_PROJECT`, `PROJECT_BUSY` | An Apply `requestId` reused for a different Apply, a proposal that was already applied, an attempt to remove the sample, a data folder in use. |
-| 413 | `LIMIT_EXCEEDED` | More than 500 accepted files or 10 MiB. |
+| 413 | `LIMIT_EXCEEDED` | More accepted files or bytes than the limits (5,000 files and 50 MiB by default; `MAX_FILES` and `MAX_MIB` change them). |
 | 422 | `BLOCKED_APPROVAL` | Apply refused, with `blockedReasons[]`. |
 | 422 | `KEY_REJECTED`, `MODEL_NOT_FOUND`, `NO_KEY` | Gemini refused the new key, has no such model, or there is no key to test. Nothing was saved; `test` holds the result. |
 | 502 | `KEY_TEST_UNREACHABLE` | Gemini could not be reached to test the change. Nothing was saved; resend with `verify: false` to save untested. |
@@ -526,7 +528,7 @@ Base URL `http://127.0.0.1:8787/api/v1`. Every body is JSON and validated with z
 CBIT_hackthone/
 ├── backend/                     Fastify API and analysis engine
 │   ├── src/
-│   │   ├── analysis/            analyze.ts (graph, statements, flow, diagnostics), impact.ts (impact paths, health)
+│   │   ├── analysis/            workspace.ts (all languages into one graph), languages.ts and registry.ts (recognized and analyzed languages), groups.ts (features), adapter.ts (the analyzer contract), analyze.ts (TypeScript and JavaScript), impact.ts (impact paths, health)
 │   │   ├── ai/                  Gemini adapter, schema validation, recordings, scoped context
 │   │   ├── builder/             options, candidates, validation gates, Apply, predictions
 │   │   ├── checks/              sandboxed behavior-check runner
@@ -574,7 +576,7 @@ CBIT_hackthone/
 
 ## Known limitations
 
-- **TypeScript-first.** JavaScript is mapped but type-checked only with `checkJs`. Other languages are not supported.
+- **Analyzers so far.** TypeScript and JavaScript are mapped; JavaScript is type-checked only with `checkJs`. Every other recognized language is imported, counted and named in the coverage notes, but is not on the map until its analyzer exists. A project where no compiler ran shows **Not compiled** instead of a build result.
 - **Imported projects' own tests are compiled, not run.** Behavior checks run for the Shop sample's suite and for checks Builder generates, which then join the project's suite.
 - **Checks can reach the network.** The sandbox blocks file writes, outside reads, child processes and secrets, but Node 22's permission model does not restrict network access.
 - **Approximate package versions.** Lockfiles and `.npmrc` are not uploaded, so versions follow the semver ranges and private registries are unreachable.

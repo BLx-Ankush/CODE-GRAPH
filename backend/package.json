@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p .",
     "verify:demo": "tsx scripts/verify-demo.ts",
     "verify:settings": "tsx scripts/verify-settings.ts",
+    "verify:languages": "tsx scripts/verify-languages.ts",
     "live:smoke": "tsx scripts/live-smoke.ts",
     "examples": "tsx scripts/export-examples.ts"
   },

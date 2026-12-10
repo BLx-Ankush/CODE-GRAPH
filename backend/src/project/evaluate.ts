@@ -1,4 +1,5 @@
-import { analyzeProject, TS_VERSION, type AnalysisResult, type PackageMount } from '../analysis/analyze.js';
+import { analyzeProject, type AnalysisResult, type PackageMount } from '../analysis/workspace.js';
+import { languageInfo } from '../analysis/languages.js';
 import { computeHealth, computeImpact } from '../analysis/impact.js';
 import { runBehaviorChecks, type CheckFile } from '../checks/runner.js';
 import { CHECK_ENV, CHECK_ENV_PATH } from '../checks/env.js';
@@ -18,17 +19,22 @@ export async function evaluate(displayName: string, files: SourceFile[], suite: 
   const checkFiles: CheckFile[] = suite.length ? [...suite, { path: CHECK_ENV_PATH, content: CHECK_ENV, origin: 'sample-suite' }] : [];
   const analysis = analyzeProject({ displayName, files, checkFiles, packages });
   const behavior = await runBehaviorChecks({ files, checkFiles, analysis, workDir, packages });
-  const errors = analysis.diagnostics.filter((d) => d.severity === 'error' && !d.coverageLimit).length;
-  const compile: Check = {
-    id: 'check:compile',
-    name: `TypeScript ${TS_VERSION} type check`,
-    kind: 'compile',
-    scope: 'project',
-    nodeIds: [],
-    status: analysis.buildStatus === 'failed' ? 'failed' : 'passed',
-    detail: analysis.buildStatus === 'failed' ? `${errors} error(s)` : analysis.buildStatus === 'partial' ? 'No project errors; coverage is partial' : 'No errors',
-    origin: 'compiler',
-  };
+  // One compile check per analyzer. TypeScript keeps the id `check:compile`; a language without a compiler in
+  // CodeGraph gets a skipped check that says so, instead of looking verified.
+  const compileChecks: Check[] = analysis.compiles.map((c) => {
+    const ts = c.languages.includes('typescript');
+    const names = c.languages.map((l) => languageInfo(l).name).join(' and ');
+    return {
+      id: ts ? 'check:compile' : `check:compile:${c.languages.join('+')}`,
+      name: c.ran ? c.tool : `${names} compile`,
+      kind: 'compile',
+      scope: 'project',
+      nodeIds: [],
+      status: !c.ran ? 'skipped' : c.status === 'failed' ? 'failed' : 'passed',
+      detail: c.detail,
+      origin: 'compiler',
+    };
+  });
   const behaviorDiags: Diagnostic[] = behavior
     .filter((c) => c.status === 'failed')
     .map((c) => ({
@@ -48,7 +54,7 @@ export async function evaluate(displayName: string, files: SourceFile[], suite: 
     }));
   const diagnostics = [...analysis.diagnostics, ...behaviorDiags];
   computeImpact(analysis.nodes, analysis.edges, diagnostics);
-  const checks = [compile, ...behavior];
+  const checks = [...compileChecks, ...behavior];
   const buildStatus: BuildStatus = analysis.buildStatus;
   const health = computeHealth(analysis.nodes, diagnostics, checks, buildStatus);
   return { analysis, diagnostics, checks, health, buildStatus };

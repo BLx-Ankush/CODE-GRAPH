@@ -9,7 +9,7 @@ export type ActionId = 'drill' | 'ask' | 'extend' | 'fix' | 'trace' | 'jump' | '
 export type SourceOrigin = 'issue' | 'node' | 'citation' | 'callsite' | 'line' | 'file';
 export type BuilderState = 'idle' | 'active' | 'candidate-ready';
 export type FocusScope = 'all' | 'neighborhood';
-type Kind = 'application' | 'feature' | 'module' | 'function' | 'statement';
+type Kind = 'application' | 'feature' | 'module' | 'function' | 'statement' | 'resource';
 
 export interface FocusInput {
   selected: { kind: Kind; path: string | null } | null;
@@ -50,6 +50,8 @@ export function resolveFocus(i: FocusInput): FocusPlan {
   const flagged = i.conflict !== null;
   const broken = i.conflict === 'direct' || i.conflict === 'contains';
   const statement = sel?.kind === 'statement';
+  // A table, file, queue or remote system: who uses it, and questions about it. Nothing to extend or drill into.
+  const resource = sel?.kind === 'resource';
 
   let dock: DockMode;
   if (i.dismissed) dock = 'none';
@@ -70,7 +72,7 @@ export function resolveFocus(i: FocusInput): FocusPlan {
 
   let dockActions: ActionId[] = [];
   if (dock === 'feature-summary') dockActions = ['ask'];
-  else if (dock === 'module-focus') dockActions = ['ask', 'extend'];
+  else if (dock === 'module-focus') dockActions = resource ? ['ask'] : ['ask', 'extend'];
   else if (dock === 'statement-code') dockActions = ['ask'];
   else if (dock === 'conflict-triage') dockActions = statement ? ['fix', 'ask'] : ['fix'];
   dockActions = dockActions.filter(can);
@@ -83,6 +85,7 @@ export function resolveFocus(i: FocusInput): FocusPlan {
     else if (i.conflict === 'affected') bar = ['trace', 'jump'];
     else if (statement) bar = ['ask'];
     else if (sel.kind === 'feature') bar = ['drill', 'ask'];
+    else if (resource) bar = ['ask'];
     else bar = ['drill', 'ask', 'extend'];
     // Already looking at the line: nothing to jump to.
     if (statement && showSource) bar = bar.filter((a) => a !== 'jump');

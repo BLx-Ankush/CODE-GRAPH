@@ -182,10 +182,12 @@ export class Projects {
   decorate(s: Snapshot): Snapshot {
     const recorded = hasRecordingsSync(s.sourceFingerprint);
     const ai = liveConfigured() || recorded;
+    // Builder generates and validates TypeScript; until it supports more languages it needs a TypeScript module.
+    const buildable = ai && s.nodes.some((n) => n.kind === 'module' && (n.detail?.language ?? 'typescript') === 'typescript');
     return {
       ...s,
       ai: { mode: config.ai.mode, liveConfigured: liveConfigured(), recordedAvailable: recorded },
-      capabilities: { analyze: true, navigate: true, explore: ai, suggest: ai, preview: ai, apply: true, reset: s.projectKind === 'sample', createModule: ai },
+      capabilities: { analyze: true, navigate: true, explore: ai, suggest: buildable, preview: buildable, apply: true, reset: s.projectKind === 'sample', createModule: buildable },
     };
   }
 
@@ -256,6 +258,7 @@ export class Projects {
       capabilities: { analyze: true, navigate: true, explore: false, suggest: false, preview: false, apply: true, reset: false, createModule: false },
       ai: { mode: config.ai.mode, liveConfigured: false, recordedAvailable: false },
       dependencies: deps.summary,
+      languages: ev.analysis.languages,
     };
     const prevRecord = prev ? await this.record(id, prev.revision) : null;
     const changed = prev ? diffPaths(prev.files, files) : [];

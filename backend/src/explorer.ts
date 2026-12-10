@@ -15,7 +15,7 @@ const featureSchema = z.object({
   features: z.array(z.object({ name: z.string().min(1).max(60), description: z.string(), moduleIds: z.array(z.string()).min(1) })).min(1).max(12),
 });
 
-const ASK_SYSTEM = `You are the Explorer of a code intelligence tool for TypeScript projects.
+const ASK_SYSTEM = `You are the Explorer of a code intelligence tool for software projects in any language (TypeScript, JavaScript, Java, Python, COBOL, JCL and others).
 Answer the user's question using ONLY the supplied context (source with line numbers, call graph, data flow, diagnostics, requirements).
 Rules:
 - Every factual claim about the code must be supported by a citation. Cite nodeIds that appear in the NODE INDEX, optionally narrowed with startLine/endLine taken from the line-numbered source.
@@ -25,7 +25,7 @@ Rules:
 - Keep the answer under 180 words, plain language suitable for a student. Reference code names in backticks.
 Return JSON only.`;
 
-const FEATURE_SYSTEM = `You group the modules of a TypeScript application into user-facing features or workflows.
+const FEATURE_SYSTEM = `You group the modules of a software application (in any language) into user-facing features or workflows.
 Use only the module ids listed in MODULES. Each feature cites the module ids that implement it. A module may appear in more than one feature.
 Names are 1-4 words. Descriptions are one sentence grounded in the listed functions and dependencies. Return JSON only.`;
 

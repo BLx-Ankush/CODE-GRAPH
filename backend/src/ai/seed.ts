@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
-import { analyzeProject } from '../analysis/analyze.js';
+import { analyzeProject } from '../analysis/workspace.js';
 import { fingerprint, nowIso, readTree } from '../util.js';
 import { seedRecording } from './recordings.js';
 

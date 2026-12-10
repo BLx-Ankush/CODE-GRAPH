@@ -8,6 +8,7 @@ import { ArrowRight, Code2, FileCode2, FunctionSquare, Layers, X } from 'lucide-
 import type { GraphNode } from '@/api/types';
 import { explainNode } from '@/graph/explain';
 import { labelOf, modulesInFeature, neighborsOf, qualifiedLabel, spanText } from '@/graph/model';
+import { typeLabelOf } from '@/graph/languages';
 import { cls } from '@/lib/motion';
 import type { FocusView } from '@/state/useFocusPlan';
 import { useStore } from '@/state/store';
@@ -252,10 +253,12 @@ export function NodeInspector({ node, view, compact }: { node: GraphNode; view: 
   const conflicts = useStore((s) => s.conflicts);
   const health = useStore((s) => s.snapshot?.health[node.id]);
   const dismiss = useStore((s) => s.dismissDock);
+  const idx = useStore((s) => s.idx);
+  const kindLabel = idx ? typeLabelOf(idx, node.id, KIND[node.kind as keyof typeof KIND]) : (KIND[node.kind as keyof typeof KIND] ?? 'Component');
   const Icon = ICON[node.kind as keyof typeof ICON] ?? FileCode2;
   const sub = node.kind === 'feature' ? null : (node.span?.path ?? null);
   return (
-    <section className={cls('cg-insp__node', compact && 'is-compact')} aria-label={`${KIND[node.kind]} ${node.label}`} data-testid="node-inspector" data-mode={view.dock}>
+    <section className={cls('cg-insp__node', compact && 'is-compact')} aria-label={`${kindLabel} ${node.label}`} data-testid="node-inspector" data-mode={view.dock}>
       <header className="cg-insp__nodehead">
         <span className="cg-insp__nodeicon" aria-hidden="true">
           <Icon size={15} />
@@ -263,7 +266,7 @@ export function NodeInspector({ node, view, compact }: { node: GraphNode; view: 
         <div className="cg-insp__nodetitle">
           <strong title={node.label}>{node.label}</strong>
           <span>
-            {KIND[node.kind]}
+            {kindLabel}
             {sub ? ` · ${sub}` : ''}
           </span>
         </div>

@@ -12,7 +12,7 @@ export function renderHistory(s: Snapshot, r: RevisionRecord): string {
   out.push(`| Parent revision | ${r.parentRevision ?? 'none'} |`);
   out.push(`| Source fingerprint | ${s.sourceFingerprint} |`);
   out.push(`| Published | ${s.publishedAt} |`);
-  out.push(`| Analyzer | TypeScript ${TS_VERSION} |`);
+  out.push(`| Analyzer | ${s.languages?.length ? s.languages.map((l) => `${l.name}: ${l.analyzer ?? 'not analyzed'}`).join('; ') : `TypeScript ${TS_VERSION}`} |`);
   out.push(`| Coverage | ${s.coverage.status}${s.coverage.reasons.length ? ' — ' + s.coverage.reasons.join(' ') : ''} |`, '');
 
   out.push('## Revision and architecture', '', '### Features', '');

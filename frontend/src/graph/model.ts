@@ -72,7 +72,7 @@ function spanSize(s: Span): number {
   return (s.endLine - s.startLine) * 10_000 + ((s.endColumn ?? 9_999) - (s.startColumn ?? 0));
 }
 
-const KIND_RANK: Record<GraphNode['kind'], number> = { statement: 0, function: 1, module: 2, feature: 3, application: 4 };
+const KIND_RANK: Record<GraphNode['kind'], number> = { statement: 0, function: 1, module: 2, resource: 3, feature: 4, application: 5 };
 
 /**
  * Source → graph: the node with the smallest span containing `line` in `path`,
@@ -143,6 +143,14 @@ export function findEdge(idx: GraphIndex, fromId: string, toId: string, kind?: E
 }
 
 export type Tone = 'danger' | 'warning' | 'success' | 'neutral' | 'info';
+
+/** How the project's build status reads. `unchecked`: no compiler ran, so nothing is claimed either way. */
+export function buildText(status: Snapshot['buildStatus']): { pill: string; word: string; tone: Tone; cls: 'is-danger' | 'is-warning' | 'is-ok' | 'is-neutral' } {
+  if (status === 'failed') return { pill: 'Build failed', word: 'Failed', tone: 'danger', cls: 'is-danger' };
+  if (status === 'partial') return { pill: 'Build partial', word: 'Partial', tone: 'warning', cls: 'is-warning' };
+  if (status === 'unchecked') return { pill: 'Not compiled', word: 'Not compiled: no compiler ran for the analyzed languages', tone: 'neutral', cls: 'is-neutral' };
+  return { pill: 'Build passed', word: 'Passed', tone: 'success', cls: 'is-ok' };
+}
 
 const TONES: Record<NodeHealth['label'], Tone> = {
   Error: 'danger',

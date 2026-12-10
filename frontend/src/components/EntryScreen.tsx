@@ -2,6 +2,7 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode
 import { Button, Callout } from '@openuidev/react-ui';
 import { ArrowRight, FolderOpen, Loader2, Settings, Store, Trash2 } from 'lucide-react';
 import type { ProjectSummary } from '@/api/routes';
+import { LANGUAGES } from '@/graph/languages';
 import { useGlassPane } from '@/lib/glass/registry';
 import { cls } from '@/lib/motion';
 import { useStore } from '@/state/store';
@@ -264,6 +265,14 @@ export function EntryScreen() {
   const example = client.kind === 'example';
   const busy = importJob?.status === 'running';
   const offline = !example && connection.status !== 'online';
+  // What the service maps and accepts. Older services and example data do not say, so the fallback is what they did.
+  const h = connection.health;
+  const langs = {
+    analyzed: h?.languages?.filter((l) => l.analyzed).map((l) => l.name) ?? ['TypeScript', 'JavaScript'],
+    all: h?.languages?.map((l) => l.name) ?? Object.values(LANGUAGES).map((l) => l.name),
+    maxFiles: h?.limits?.maxFiles ?? 500,
+    maxMib: Math.round((h?.limits?.maxBytes ?? 10 * 1048576) / 1048576),
+  };
 
   return (
     <main className="cg-entry" aria-labelledby="entry-title">
@@ -273,8 +282,8 @@ export function EntryScreen() {
             <Settings size={16} />
           </button>
           <p className="cg-brand">CodeGraph</p>
-          <h1 id="entry-title">See a TypeScript project's architecture and follow each issue to its line.</h1>
-          <p className="cg-muted">Open a folder from your machine. The local service analyzes it with the TypeScript compiler and never writes to your folder.</p>
+          <h1 id="entry-title">See any codebase's architecture, dependencies and workflows, down to the line.</h1>
+          <p className="cg-muted">Open a folder from your machine. The local service maps a copy of it and never writes to your folder.</p>
         </header>
 
         <ConnectionStatus />
@@ -283,7 +292,7 @@ export function EntryScreen() {
           {example ? (
             <BentoAction primary icon={<FolderOpen size={18} />} title="Open example import · notes-app" body="A recorded import of a small TypeScript CLI, with partial coverage from a missing package." cta="Open" onClick={() => void importExample()} disabled={busy} testId="open-folder" />
           ) : (
-            <BentoAction primary icon={<FolderOpen size={18} />} title="Open a TypeScript project" body="Pick a folder. The local service analyzes a copy with the TypeScript compiler and never writes to your folder." cta="Choose folder" onClick={picker.open} disabled={busy || offline} testId="open-folder" />
+            <BentoAction primary icon={<FolderOpen size={18} />} title="Open a project" body={`Pick a folder. Mapped today: ${langs.analyzed.join(', ')}. Source in other languages is imported and listed, and the map says what it does not cover.`} cta="Choose folder" onClick={picker.open} disabled={busy || offline} testId="open-folder" />
           )}
           <BentoAction icon={<Store size={18} />} title={`Try Shop${example ? ' (example)' : ''}`} body="The bundled sample project: trace a conflict to its line, compare Builder fixes and try Learning mode." cta="Open sample" onClick={() => void openProject('shop')} disabled={busy || offline} testId="try-sample" />
           {picker.input}
@@ -310,8 +319,8 @@ export function EntryScreen() {
         )}
 
         {!example && recent.length > 0 && <RecentProjects disabled={offline || busy || openJob?.status === 'running'} />}
-        <p className="cg-muted cg-small">
-          Folder import keeps <code>.ts</code>, <code>.tsx</code>, <code>.mts</code>, <code>.cts</code>, <code>tsconfig*.json</code>, <code>package.json</code> and <code>codegraph.json</code>, plus JavaScript (<code>.js</code>, <code>.jsx</code>, <code>.mjs</code>, <code>.cjs</code>) except minified files, files over 512 KB and anything in <code>public</code>, <code>static</code> or <code>vendor</code>. It skips <code>node_modules</code>, <code>dist</code>, <code>build</code>, <code>out</code>, <code>.git</code>, <code>coverage</code>, <code>brain</code> and framework caches such as <code>.next</code> and <code>.wrangler</code>. Limit: 500 files or 10 MiB.
+        <p className="cg-muted cg-small" data-testid="import-rules">
+          Folder import keeps source code in {langs.all.length} languages ({langs.all.join(', ')}), plus <code>tsconfig*.json</code>, <code>package.json</code> and <code>codegraph.json</code>. JavaScript that is minified, over 512 KB or in <code>public</code>, <code>static</code> or <code>vendor</code> stays behind. It skips <code>node_modules</code>, <code>dist</code>, <code>build</code>, <code>out</code>, <code>target</code>, <code>.git</code>, <code>coverage</code>, <code>brain</code>, Python virtual environments, secret-like files such as <code>.env</code>, and framework caches such as <code>.next</code> and <code>.gradle</code>. Limit: {langs.maxFiles.toLocaleString()} files or {langs.maxMib} MiB.
         </p>
       </div>
     </main>

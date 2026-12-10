@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { ApiError } from './errors.js';
 import { config, liveConfigured } from './config.js';
 import { TS_VERSION } from './analysis/analyze.js';
+import { LANGUAGES } from './analysis/languages.js';
+import { isAnalyzed } from './analysis/registry.js';
 import { Projects, workingDir } from './project/projects.js';
 import { fingerprint } from './util.js';
 import { registerAiRoutes } from './routes-ai.js';
@@ -47,7 +49,8 @@ export async function buildApp(): Promise<{ app: FastifyInstance; projects: Proj
   await seedShopRecordings();
   const projects = new Projects();
   await projects.init();
-  const app = Fastify({ bodyLimit: 16 * 1024 * 1024, logger: false });
+  // Large imports: the JSON body carries up to config.limits.maxBytes of source plus escaping and paths.
+  const app = Fastify({ bodyLimit: Math.max(16 * 1024 * 1024, Math.ceil(config.limits.maxBytes * 1.6)), logger: false });
   // PUT and DELETE must be listed: @fastify/cors allows only GET, HEAD and POST by default, so browsers would
   // block saving settings, removing a project or discarding a proposal at the preflight.
   await app.register(cors, {
@@ -62,7 +65,7 @@ export async function buildApp(): Promise<{ app: FastifyInstance; projects: Proj
 
   app.setErrorHandler((err: any, _req, reply) => {
     if (err instanceof ApiError) return reply.status(err.status).send({ code: err.code, message: err.message, revision: err.revision, ...err.extra });
-    if (err.statusCode === 413) return reply.status(413).send({ code: 'LIMIT_EXCEEDED', message: 'Request body is too large (16 MiB maximum).', revision: null });
+    if (err.statusCode === 413) return reply.status(413).send({ code: 'LIMIT_EXCEEDED', message: `Request body is too large (${Math.round(app.initialConfig.bodyLimit! / 1048576)} MiB maximum).`, revision: null });
     if (err.validation || err.statusCode === 400) return reply.status(400).send({ code: 'VALIDATION', message: err.message, revision: null });
     console.error(err);
     return reply.status(500).send({ code: 'INTERNAL', message: String(err.message ?? err), revision: null });
@@ -76,6 +79,9 @@ export async function buildApp(): Promise<{ app: FastifyInstance; projects: Proj
       node: process.version,
       sample: { projectId: 'shop', activeRevision: shop?.revision ?? null, workingCopyPath: workingDir('shop') },
       ai: { mode: config.ai.mode, provider: 'gemini', model: config.ai.model, liveConfigured: liveConfigured() },
+      // What an import may contain and which languages are mapped (the folder picker filters with this).
+      languages: LANGUAGES.map((l) => ({ id: l.id, name: l.name, extensions: l.extensions, analyzed: isAnalyzed(l.id) })),
+      limits: { maxFiles: config.limits.maxFiles, maxBytes: config.limits.maxBytes },
       dataDir: config.dataDir,
     };
   };

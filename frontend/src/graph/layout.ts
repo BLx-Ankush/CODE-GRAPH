@@ -9,6 +9,7 @@ import { MarkerType, type Edge, type Node } from '@xyflow/react';
 import type { GraphChangeNode, GraphChanges, GraphNode } from '@/api/types';
 import type { ConflictInfo, ConflictKind, Validation } from './conflicts';
 import { aggregateModuleEdges, descendants, featureForPath, featureOf, functionOf, moduleOf, type GraphIndex } from './model';
+import { typeLabelOf } from './languages';
 import { bounds, overlaps, pack, type Box, type P } from './pack';
 
 export type Scope =
@@ -210,6 +211,9 @@ function mergeConflicts(list: (ConflictInfo | undefined)[]): ConflictInfo | null
 
 const rankOf = (c: ConflictInfo | null | undefined, degree: number) => (c?.kind ? RANK[c.kind] * 1000 + (c.severity === 'error' ? 0 : 500) : 3000) - Math.min(degree, 499);
 
+/** Labels for nodes the snapshot does not hold (proposed components); real nodes use their language's terms. */
+const ROLE_LABEL: Record<string, string> = { app: 'Application', feature: 'Feature', module: 'Module', function: 'Function', statement: 'Statement' };
+
 function nodeData(input: LevelInput, id: string, role: Exclude<Role, 'frame'>, extra: Partial<CgNodeData> = {}): CgNodeData {
   const n = input.idx.byId.get(id);
   const c = input.conflicts.get(id);
@@ -217,7 +221,7 @@ function nodeData(input: LevelInput, id: string, role: Exclude<Role, 'frame'>, e
     role,
     refId: id,
     label: n?.label ?? id,
-    typeLabel: { app: 'Application', feature: 'Feature', folder: 'Folder', module: 'Module', function: 'Function', statement: 'Statement', more: '' }[role],
+    typeLabel: role === 'folder' ? 'Folder' : role === 'more' ? '' : typeLabelOf(input.idx, id, ROLE_LABEL[role]),
     description: n?.detail?.description,
     conflict: c?.kind ? c : null,
     validation: c?.validation,

@@ -27,6 +27,7 @@ import {
   SidebarRail,
 } from '@/components/ui/sidebar';
 import type { ConflictInfo } from '@/graph/conflicts';
+import { buildText } from '@/graph/model';
 import type { GraphNode } from '@/api/types';
 import { useGlassPane } from '@/lib/glass/registry';
 import { cn } from '@/lib/utils';
@@ -56,8 +57,6 @@ function ProjectSwitcher() {
   const openProject = useStore((s) => s.openProject);
   const closeProject = useStore((s) => s.closeProject);
   const others = recent.filter((p) => p.projectId !== snap.projectId);
-  const failed = snap.buildStatus === 'failed';
-  const partial = snap.buildStatus === 'partial';
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -99,9 +98,9 @@ function ProjectSwitcher() {
         <span className="cg-nav__rev" title="Active revision">
           Revision <span className="code-pill">{snap.revision}</span>
         </span>
-        <span className={cn('cg-nav__build', failed ? 'is-danger' : partial ? 'is-warning' : 'is-ok')}>
+        <span className={cn('cg-nav__build', buildText(snap.buildStatus).cls)}>
           <span className="cg-nav__dot" aria-hidden="true" />
-          {failed ? 'Build failed' : partial ? 'Build partial' : 'Build passed'}
+          {buildText(snap.buildStatus).pill}
         </span>
       </SidebarMenuItem>
     </SidebarMenu>

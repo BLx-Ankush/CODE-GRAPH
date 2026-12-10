@@ -2,8 +2,10 @@ import path from 'node:path';
 import { ApiError } from '../errors.js';
 import { config } from '../config.js';
 import type { SourceFile } from '../types.js';
+import { languageOf, LANGUAGES } from '../analysis/languages.js';
+import { isAnalyzablePath, isAnalyzed } from '../analysis/registry.js';
 
-const EXCLUDED_DIRS = new Set(['node_modules', 'dist', 'build', 'out', '.git', '.svn', '.hg', 'coverage', 'brain', '.next', '.turbo', '.cache', '__checks__', '.vscode', '.idea', '.wrangler', '.vercel', '.netlify', '.svelte-kit']);
+const EXCLUDED_DIRS = new Set(['node_modules', 'dist', 'build', 'out', '.git', '.svn', '.hg', 'coverage', 'brain', '.next', '.turbo', '.cache', '__checks__', '.vscode', '.idea', '.wrangler', '.vercel', '.netlify', '.svelte-kit', 'target', '__pycache__', '.venv', 'venv', '.tox', '.mypy_cache', '.pytest_cache', '.gradle']);
 /** Static or vendored script folders: copied as-is by bundlers, not part of the module graph. */
 const STATIC_DIRS = new Set(['public', 'static', 'vendor']);
 const SECRET = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|pfx)|id_rsa.*|\.npmrc)$/i;
@@ -12,6 +14,7 @@ const ACCEPTED = /\.(ts|tsx|mts|cts)$/i;
 const SCRIPT = /\.(js|jsx|mjs|cjs)$/i;
 const MAX_SCRIPT_BYTES = 512 * 1024;
 const CONFIG = /(^|\/)(tsconfig[^/]*\.json|package\.json|codegraph\.json)$/i;
+const mib = (b: number) => `${Math.round(b / 1048576)} MiB`;
 
 export function normalizePath(raw: string): string {
   if (typeof raw !== 'string' || raw.length === 0) throw bad(`Empty path`);
@@ -30,9 +33,13 @@ export function classify(p: string): 'accept' | 'excluded' | 'secret' | 'unsuppo
   if (parts.slice(0, -1).some((d) => EXCLUDED_DIRS.has(d))) return 'excluded';
   if (SECRET.test(p)) return 'secret';
   if (SCRIPT.test(p)) return /\.min\.[cm]?js$/i.test(p) || parts.slice(0, -1).some((d) => STATIC_DIRS.has(d)) ? 'excluded' : 'accept';
-  if (ACCEPTED.test(p) || CONFIG.test(p)) return 'accept';
+  // Source code in any recognized language is kept, analyzed or not, so the project's real extent shows.
+  if (ACCEPTED.test(p) || CONFIG.test(p) || languageOf(p)) return 'accept';
   return 'unsupported';
 }
+
+/** Languages with an analyzer, for messages. */
+const analyzedNames = () => LANGUAGES.filter((l) => isAnalyzed(l.id)).map((l) => l.name).join(', ');
 
 export interface FilteredInput {
   files: SourceFile[];
@@ -40,7 +47,7 @@ export interface FilteredInput {
 }
 
 export function filterInput(input: { path: string; content: string }[], stripRoot = false): FilteredInput {
-  if (!Array.isArray(input) || input.length === 0) throw new ApiError(400, 'EMPTY_PROJECT', 'No files were submitted. Select a folder containing TypeScript sources.');
+  if (!Array.isArray(input) || input.length === 0) throw new ApiError(400, 'EMPTY_PROJECT', `No files were submitted. Select a folder containing source code (${analyzedNames()}).`);
   let entries = input.map((f) => {
     if (!f || typeof f.content !== 'string') throw bad(`File ${JSON.stringify(f?.path)} has no text content`);
     return { path: normalizePath(f.path), content: f.content.replace(/\r\n/g, '\n') };
@@ -68,8 +75,11 @@ export function filterInput(input: { path: string; content: string }[], stripRoo
     files.push(e);
   }
   if (files.length > config.limits.maxFiles) throw new ApiError(413, 'LIMIT_EXCEEDED', `Too many accepted files (${files.length}). The limit is ${config.limits.maxFiles}. Select a smaller folder or remove generated sources.`);
-  if (bytes > config.limits.maxBytes) throw new ApiError(413, 'LIMIT_EXCEEDED', `Accepted files total ${(bytes / 1048576).toFixed(1)} MiB. The limit is 10 MiB.`);
-  if (!files.some((f) => ACCEPTED.test(f.path) && !f.path.endsWith('.d.ts'))) throw new ApiError(400, 'EMPTY_PROJECT', 'The selection contains no TypeScript source files (.ts, .tsx, .mts, .cts).');
+  if (bytes > config.limits.maxBytes) throw new ApiError(413, 'LIMIT_EXCEEDED', `Accepted files total ${(bytes / 1048576).toFixed(1)} MiB. The limit is ${mib(config.limits.maxBytes)}.`);
+  if (!files.some((f) => isAnalyzablePath(f.path))) {
+    const found = [...new Set(files.map((f) => languageOf(f.path)?.name).filter(Boolean))];
+    throw new ApiError(400, 'EMPTY_PROJECT', `The selection contains no source files CodeGraph can analyze (${analyzedNames()}).${found.length ? ` It has ${found.join(', ')}, which ${found.length === 1 ? 'has' : 'have'} no analyzer yet.` : ''}`);
+  }
   files.sort((a, b) => (a.path < b.path ? -1 : 1));
   return { files, skipped };
 }
@@ -80,7 +90,11 @@ function stripCommonRoot(entries: SourceFile[]): SourceFile[] {
   return entries.map((e) => ({ ...e, path: e.path.slice(root.length + 1) }));
 }
 
-export const isTestPath = (p: string) => /(^|\/)(__tests__|tests?|e2e)\//.test(p) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(p);
+export const isTestPath = (p: string) =>
+  /(^|\/)(__tests__|tests?|e2e)\//.test(p) ||
+  /\.(test|spec)\.[cm]?[jt]sx?$/.test(p) ||
+  /(^|\/)(test_[^/]*|[^/]*_test|conftest)\.py$/.test(p) ||
+  /(^|\/)[A-Z]\w*(Test|Tests|IT)\.(java|kt|scala)$/.test(p);
 export const isSourcePath = (p: string) => ACCEPTED.test(p) || SCRIPT.test(p);
 export const isScriptPath = (p: string) => SCRIPT.test(p);
 /** Build and tool configuration (vite.config.js, vitest.config.ts, tailwind.config.js, ...): compiled, not mapped. */

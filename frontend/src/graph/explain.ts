@@ -4,6 +4,7 @@
 import type { Diagnostic, Requirement } from '@/api/types';
 import type { ConflictInfo } from './conflicts';
 import { descendants, featureOf, functionOf, labelOf, moduleOf, qualifiedLabel, spanText, type GraphIndex } from './model';
+import { typeLabelOf } from './languages';
 
 export interface Sourced {
   text: string;
@@ -26,7 +27,6 @@ export interface Explanation {
   plain: string[];
 }
 
-const TYPE: Record<string, string> = { application: 'Application', feature: 'Feature', module: 'Module', function: 'Function', statement: 'Statement' };
 
 /** Plain-language meaning of the backend's rule ids (shown in Learning Mode). */
 export const RULE_PLAIN: Record<string, string> = {
@@ -122,7 +122,8 @@ export function explainNode(idx: GraphIndex, nodeId: string, c: ConflictInfo | u
   if (compile) evidence.push({ text: `${compile.name}: ${compile.detail}`, source: `${compile.id} · ${compile.status}`, tone: compile.status === 'failed' ? 'danger' : 'success' });
 
   // Learning Mode: plain-language reading of the same facts.
-  const typeWord = (TYPE[n?.kind ?? ''] ?? 'component').toLowerCase();
+  const typeName = n ? typeLabelOf(idx, nodeId) : 'Component';
+  const typeWord = typeName.toLowerCase();
   if (n?.kind === 'module') {
     const used = new Set(idx.snap.edges.filter((e) => moduleOf(idx, e.toId) === nodeId && moduleOf(idx, e.fromId) !== nodeId).map((e) => labelOf(idx, moduleOf(idx, e.fromId) ?? e.fromId)));
     plain.push(`${n.label} is a module: one file (${n.detail?.path ?? n.span?.path}).${used.size ? ` ${[...used].join(', ')} use${used.size === 1 ? 's' : ''} it.` : ''}`);
@@ -135,5 +136,5 @@ export function explainNode(idx: GraphIndex, nodeId: string, c: ConflictInfo | u
   if (!conflict.kind && conflict.validation === 'unchecked') plain.push('No test covers this yet, so "no problem found" does not mean it was proven correct.');
 
   const rootCauses = conflict.kind === 'affected' ? conflict.affectedBy : conflict.diagnostics;
-  return { nodeId, title: n?.label ?? nodeId, typeLabel: TYPE[n?.kind ?? ''] ?? 'Component', kind: conflict.kind, intended, observed, why, where, affected, evidence, rootCauses, plain };
+  return { nodeId, title: n?.label ?? nodeId, typeLabel: typeName, kind: conflict.kind, intended, observed, why, where, affected, evidence, rootCauses, plain };
 }

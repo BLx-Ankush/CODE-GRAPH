@@ -24,7 +24,7 @@ import type { JobKind } from '@/state/store';
 const none = () => z.object({});
 const leaf = (name: string, description: string, render: () => React.ReactNode) => defineComponent({ name, description, props: none(), component: render });
 
-const Entry = leaf('EntryScreen', 'Entry: open a TypeScript project or the Shop sample; live-service status and import feedback.', () => <EntryScreen />);
+const Entry = leaf('EntryScreen', 'Entry: open a project folder (any recognized language) or the Shop sample; live-service status and import feedback.', () => <EntryScreen />);
 const Header = leaf('ProjectHeader', 'Compact header: file-structure toggle, project, revision, build and data-source status, Run analysis, project actions.', () => <ProjectHeader />);
 const Sidebar = leaf('FileStructureSidebar', 'Collapsible project file tree with search, problem and change markers; selecting a file selects its module.', () => <FileStructureSidebar />);
 const Canvas = leaf('ArchitectureCanvas', 'Architectural flow canvas: application, feature, module, function and statement levels with question-mark conflict indicators.', () => <ArchitectureCanvas />);

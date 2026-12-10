@@ -43,7 +43,7 @@ export const config = {
     apiKey: process.env.AI_API_KEY ?? process.env.GEMINI_API_KEY ?? '',
     timeoutMs: Number(process.env.AI_TIMEOUT_MS ?? 120000),
   },
-  limits: { maxFiles: 500, maxBytes: 10 * 1024 * 1024 },
+  limits: { maxFiles: Number(process.env.MAX_FILES ?? 5000), maxBytes: Number(process.env.MAX_MIB ?? 50) * 1024 * 1024 },
   testTimeoutMs: Number(process.env.TEST_TIMEOUT_MS ?? 15000),
   /** npm installs for imported projects (project/deps.ts). DEPS_INSTALL=off analyzes without packages. */
   deps: {
