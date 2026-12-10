@@ -21,7 +21,7 @@
   <a href="#ai-that-has-to-prove-itself"><img src="https://img.shields.io/badge/AI-Gemini%2C%20optional-8E75B2?style=flat-square&logo=googlegemini&logoColor=white" alt="AI: Gemini, optional"></a>
   <a href="#verification"><img src="https://img.shields.io/badge/automated%20checks-79%20passing-2EA043?style=flat-square" alt="79 automated checks passing"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT License"></a>
-  <a href="#team"><img src="https://img.shields.io/badge/team-The%20Honoured%20Ones%20%C2%B7%20QQ--60-E15C65?style=flat-square" alt="Team The Honoured Ones, team number QQ-60"></a>
+  <a href="#team"><img src="https://img.shields.io/badge/team-The%20Honoured%20Ones%20%C2%B7%20QQ--60-E15C65?style=flat-square" alt="Team The Honoured Ones"></a>
 </p>
 
 <p align="center">
