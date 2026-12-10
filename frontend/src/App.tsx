@@ -3,6 +3,7 @@ import { MotionConfig } from 'motion/react';
 import { Renderer } from '@openuidev/react-lang';
 import { ThemeProvider } from '@openuidev/react-ui';
 import { GlassBackdrop } from '@/components/glass/GlassBackdrop';
+import { SettingsPanel } from '@/components/SettingsPanel';
 import { library } from '@/openui/library';
 import { ENTRY_LAYOUT, WORKSPACE_LAYOUT } from '@/openui/layouts';
 import { useStore } from '@/state/store';
@@ -48,6 +49,8 @@ export function App() {
           isStreaming={false}
           onError={(errors) => errors.length > 0 && console.error('OpenUI layout error', JSON.stringify(errors))}
         />
+        {/* Settings is reachable from the entry screen and the workspace, so it sits outside both layouts. */}
+        <SettingsPanel />
       </ThemeProvider>
     </MotionConfig>
   );

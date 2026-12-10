@@ -9,6 +9,7 @@
     "dev": "tsx watch src/main.ts",
     "typecheck": "tsc --noEmit -p .",
     "verify:demo": "tsx scripts/verify-demo.ts",
+    "verify:settings": "tsx scripts/verify-settings.ts",
     "live:smoke": "tsx scripts/live-smoke.ts",
     "examples": "tsx scripts/export-examples.ts"
   },

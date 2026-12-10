@@ -3,6 +3,9 @@
 // responses with the same method signatures and shapes.
 import type { Preview, Snapshot, SourceFile } from './types';
 import type {
+  AiSettings,
+  AiSettingsResult,
+  AiSettingsUpdate,
   ApplyResponse,
   AskResponse,
   ErrorEnvelope,
@@ -71,6 +74,13 @@ export interface ApiClient {
   discard(projectId: string, proposalId: string): Promise<unknown>;
   predict(projectId: string, body: { proposalId: string; predictedModuleIds: string[] }): Promise<PredictionResult>;
   apply(projectId: string, body: ApplyBody): Promise<ApplyResponse>;
+  /** AI provider settings. Responses carry the key's source and last four characters, never the key. */
+  aiSettings(): Promise<AiSettings>;
+  /** Saves a new key or model names; by default the backend tests them first and saves nothing they fail. */
+  updateAiSettings(body: AiSettingsUpdate): Promise<AiSettingsResult>;
+  testAiSettings(): Promise<AiSettingsResult>;
+  /** Removes the key saved in settings; the environment's key, if any, takes over. */
+  removeAiKey(): Promise<AiSettings>;
 }
 
 /** Every failure surfaces as an ApiError carrying the backend's error envelope. */
@@ -237,5 +247,17 @@ export class LiveClient implements ApiClient {
   }
   apply(projectId: string, body: ApplyBody) {
     return this.request<ApplyResponse>('POST', `/projects/${encodeURIComponent(projectId)}/apply`, body);
+  }
+  aiSettings() {
+    return this.request<AiSettings>('GET', '/settings/ai');
+  }
+  updateAiSettings(body: AiSettingsUpdate) {
+    return this.request<AiSettingsResult>('PUT', '/settings/ai', body);
+  }
+  testAiSettings() {
+    return this.request<AiSettingsResult>('POST', '/settings/ai/test', {});
+  }
+  removeAiKey() {
+    return this.request<AiSettings>('DELETE', '/settings/ai/key');
   }
 }

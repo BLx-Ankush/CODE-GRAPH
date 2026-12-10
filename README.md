@@ -391,12 +391,13 @@ npm run dev
 | Setup | What you get |
 |---|---|
 | No API key (the default) | Import, the map, findings, source, checks, history and project management. Explorer and Builder use the recorded examples for the Shop exercise; on other projects they are unavailable and say so. |
-| `AI_API_KEY` in `backend/.env` | Live Gemini for Explorer and Builder on any project. Copy `backend/.env.example` to `backend/.env` and set the key. |
+| `AI_API_KEY` in `backend/.env`, or a key added in **Settings** | Live Gemini for Explorer and Builder on any project. Open **Settings** (the gear on the entry screen, or **Settings** in the workspace sidebar), paste the key and choose **Test and save**. Gemini checks the key first, and it replaces the current one only if Gemini accepts it. Rotating a key takes effect on the next AI request, with no restart. The alternative is copying `backend/.env.example` to `backend/.env` and setting the key there. |
 | Frontend only: `http://localhost:5173/?source=example` | No backend at all. The UI replays the backend's recorded responses, and every screen is labeled **Example data**. |
 
 | Variable | Default | |
 |---|---|---|
-| `AI_API_KEY` (or `GEMINI_API_KEY`) | empty | Enables live AI. |
+| `AI_API_KEY` (or `GEMINI_API_KEY`) | empty | Enables live AI. A key saved in **Settings** (`DATA_DIR/settings.json`) takes precedence over this one, and so do saved model names over `AI_MODEL` and `AI_FALLBACK_MODEL`. |
+| `ALLOWED_ORIGINS` | empty | Extra browser origins allowed to call the API, comma-separated. The Vite dev server and `vite preview` on `localhost` and `127.0.0.1`, and same-origin pages, are always allowed. |
 | `AI_MODE` | `live` | `recorded` never calls the model. |
 | `AI_MODEL`, `AI_FALLBACK_MODEL` | `gemini-flash-latest`, `gemini-flash-lite-latest` | The fallback is used when the primary is rate-limited or unavailable. |
 | `AI_TIMEOUT_MS` | 120000 | Per model call. |
@@ -425,7 +426,7 @@ What changes on Vercel, compared with running locally:
 - **State lasts as long as one function instance.** Vercel Functions can write only to their own `/tmp`, which other instances cannot see and which is cleared when the instance stops. CodeGraph keeps its data in `/tmp/codegraph-data` there, so the Shop sample resets to healthy on every cold start. Imported projects and AI proposals disappear, and two instances do not share them.
 - **Requests and responses are limited to 4.5 MB**, so folders larger than that cannot be imported, and very large snapshots cannot be returned.
 - **npm installs for imported projects depend on npm being present in the function runtime.** Without it, the analysis runs without packages and says so in its coverage notes.
-- **The API is public.** It has no authentication, so with `AI_API_KEY` set, anyone who can open the deployment can spend your Gemini quota. Turn on [Deployment Protection](https://vercel.com/docs/deployment-protection) for anything other than a short-lived demo.
+- **The API is public.** It has no authentication, so with `AI_API_KEY` set, anyone who can open the deployment can spend your Gemini quota. Settings are read-only on Vercel (`SETTINGS_READ_ONLY`), so set the key in the project's environment variables. Turn on [Deployment Protection](https://vercel.com/docs/deployment-protection) for anything other than a short-lived demo.
 
 ## Evaluate it in five minutes
 
@@ -453,6 +454,8 @@ All results below come from runs on 4 December 2026 (Windows 11, Node 22.22.1). 
 | Browser, live service | `node e2e/run.mjs --mode live --scratch <dir>` | 5 | Importing an unseen folder, a fix that clears its `?`, the Shop repair end to end, and removing a project. Needs a backend with `AI_MODE=recorded` and a scratch `DATA_DIR`. |
 | Browser, real repository | `node e2e/run.mjs --mode real --project <id>` | 7 | A large imported repository stays readable: no overlapping components, large levels split into folders or batches, thousands of findings grouped. The run used an import with 188 modules and 7,064 diagnostics. Read-only. |
 | Browser, offline | `node e2e/run.mjs --mode offline` | 1 | With the service down, the entry screen offers **Retry** and **Try example**. |
+| Backend settings | `cd backend && npm run verify:settings` | 13 | Against a local stand-in for Gemini: a rejected key is never saved, a valid key is used by the next AI call without a restart, rotation, rate-limited keys, model checks, untested saves when Gemini is unreachable, persistence across restarts, fallback to the environment key, the origin policy, read-only mode on Vercel, and no response ever containing a key. |
+| Browser, settings | `node e2e/run.mjs --mode settings` | 6 | Settings from the entry screen and the workspace: rejected key, test and save, rotation while a project is open, Save without testing, removal, Escape. Needs a backend started with `AI_BASE_URL=http://127.0.0.1:8799/v1beta`, no key and a scratch `DATA_DIR`; the mode runs the stand-in itself. |
 | Static checks | `npm run typecheck` in both packages; `npm run build` in `frontend` | | Strict TypeScript in both packages and a production build. |
 
 <details>
@@ -499,15 +502,20 @@ Base URL `http://127.0.0.1:8787/api/v1`. Every body is JSON and validated with z
 | `POST /projects/:id/options` · `POST /projects/:id/previews` | Builder options · a generated and validated candidate |
 | `GET` / `DELETE /projects/:id/proposals/:proposalId` | Read or discard a proposal |
 | `POST /projects/:id/predictions` · `POST /projects/:id/apply` | Score a Learning-mode prediction · apply a passing candidate |
+| `GET` / `PUT /settings/ai` | The AI key's source and last four characters, plus the models · save a new key or models (`{ apiKey?, model?, fallbackModel?, verify? }`), tested with Gemini first unless `verify` is `false` |
+| `POST /settings/ai/test` · `DELETE /settings/ai/key` | Test the key in use · remove the saved key so the environment's key, if any, takes over |
 
 | HTTP | `code` | Meaning |
 |---|---|---|
 | 400 | `VALIDATION`, `INVALID_SELECTION`, `INVALID_IMPORT`, `EMPTY_PROJECT` | The request or the folder cannot be used as sent. |
+| 403 | `ORIGIN_NOT_ALLOWED`, `SETTINGS_READ_ONLY` | A web page on another origin tried to change something, or settings were changed on Vercel, where they are read-only. |
 | 404 | `NOT_FOUND` | The project, option, proposal or node no longer exists. |
 | 409 | `STALE_REVISION` | The source moved; `revision` holds the active one. |
 | 409 | `REQUEST_CONFLICT`, `ALREADY_APPLIED`, `SAMPLE_PROJECT`, `PROJECT_BUSY` | An Apply `requestId` reused for a different Apply, a proposal that was already applied, an attempt to remove the sample, a data folder in use. |
 | 413 | `LIMIT_EXCEEDED` | More than 500 accepted files or 10 MiB. |
 | 422 | `BLOCKED_APPROVAL` | Apply refused, with `blockedReasons[]`. |
+| 422 | `KEY_REJECTED`, `MODEL_NOT_FOUND`, `NO_KEY` | Gemini refused the new key, has no such model, or there is no key to test. Nothing was saved; `test` holds the result. |
+| 502 | `KEY_TEST_UNREACHABLE` | Gemini could not be reached to test the change. Nothing was saved; resend with `verify: false` to save untested. |
 | 503 | `PROVIDER_UNAVAILABLE` | No model access and no recording for this exact source and selection. |
 
 [`FRONTEND_INTEGRATION.md`](FRONTEND_INTEGRATION.md) documents every field, and [`backend/examples`](backend/examples) holds a recorded request and response for each flow.
@@ -570,7 +578,8 @@ CBIT_hackthone/
 - **Imported projects' own tests are compiled, not run.** Behavior checks run for the Shop sample's suite and for checks Builder generates, which then join the project's suite.
 - **Checks can reach the network.** The sandbox blocks file writes, outside reads, child processes and secrets, but Node 22's permission model does not restrict network access.
 - **Approximate package versions.** Lockfiles and `.npmrc` are not uploaded, so versions follow the semver ranges and private registries are unreachable.
-- **Local and single-user.** The API has no authentication and accepts requests from any origin, so a web page open in the same browser could call it. It binds to `127.0.0.1` and is meant for one person on one machine.
+- **Local and single-user.** The API has no authentication. It binds to `127.0.0.1` and is meant for one person on one machine. Browser pages on other origins are refused for every change (`ORIGIN_NOT_ALLOWED`) and get no CORS access to responses, but any program running on the machine can call it.
+- **API key at rest.** A key saved in Settings is stored as plain text in `DATA_DIR/settings.json` inside your user profile. The file is owner-only where the platform supports file modes. It is never returned by the API, written to logs or readable by behavior checks. A desktop build would move the key to the operating system's keychain.
 - **Synchronous AI calls.** Live calls take 5 to 80 s, and Builder's stages are reported when each request returns, not streamed.
 - **Recorded AI matches exact states.** Without an API key, AI works only for the Shop states the recordings were made for.
 - **Verified on Windows.** All runs above used Windows 11 with Node 22. macOS and Linux should work (symlinks replace junctions there) but were not part of these runs.

@@ -49,7 +49,7 @@ export async function aiCall<T>(opts: {
   transform?: (d: T) => T;
   validate?: (d: T) => string[];
 }): Promise<AiResult<T>> {
-  let lastError = 'Live AI is not configured (set AI_API_KEY).';
+  let lastError = 'Live AI is not configured (add a key in Settings, or set AI_API_KEY).';
   if (liveConfigured()) {
     const jsonSchema = toGeminiSchema(z.toJSONSchema(opts.schema));
     const corrections: string[] = [];

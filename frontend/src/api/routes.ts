@@ -135,4 +135,38 @@ export interface FeatureSuggestions {
   features: { name: string; description: string; moduleIds: string[] }[];
 }
 
+/** GET /api/v1/settings/ai (backend/src/settings.ts). The key itself is never sent, only its source and last four characters. */
+export interface AiSettings {
+  provider: 'gemini';
+  mode: 'live' | 'recorded';
+  model: string;
+  fallbackModel: string;
+  key: { configured: boolean; source: 'settings' | 'environment' | 'none'; hint: string | null; updatedAt: string | null };
+  liveConfigured: boolean;
+  editable: boolean;
+  readOnlyReason: string | null;
+  storage: string;
+}
+
+export interface KeyTestResult {
+  ok: boolean;
+  status: 'valid' | 'rate-limited' | 'rejected' | 'model-not-found' | 'unreachable' | 'no-key';
+  message: string;
+  model: string;
+  latencyMs: number | null;
+}
+
+export interface AiSettingsUpdate {
+  apiKey?: string;
+  model?: string;
+  fallbackModel?: string;
+  /** Test the resulting key and model with the provider first (default true). */
+  verify?: boolean;
+}
+
+export interface AiSettingsResult {
+  settings: AiSettings;
+  test: KeyTestResult | null;
+}
+
 export type { Preview, SourceFile };

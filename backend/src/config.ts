@@ -17,11 +17,21 @@ if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 // On Vercel the filesystem is read-only apart from the instance's own temporary folder, which does not persist.
 const dataDir = process.env.DATA_DIR ?? (process.env.VERCEL ? path.join(os.tmpdir(), 'codegraph-data') : path.join(os.homedir(), '.codegraph-data'));
 
+/** Browser origins allowed to call the API: the Vite dev server and `vite preview`, plus ALLOWED_ORIGINS (comma-separated). Same-origin requests are always allowed. */
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+  ...(process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean),
+];
+
 export const config = {
   backendRoot,
   port: Number(process.env.PORT ?? 8787),
   host: process.env.HOST ?? '127.0.0.1',
   dataDir,
+  allowedOrigins,
   sampleDir: path.join(backendRoot, 'sample', 'shop'),
   sampleChecksDir: path.join(backendRoot, 'sample', 'shop-checks'),
   reporterPath: path.join(backendRoot, 'src', 'checks', 'reporter.mjs'),

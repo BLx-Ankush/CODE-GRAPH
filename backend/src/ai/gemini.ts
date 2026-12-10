@@ -1,8 +1,11 @@
 import { config } from '../config.js';
 
+/** Messages may quote the provider's response; the key never appears in them, even if the provider echoes it. */
+const scrub = (text: string) => (config.ai.apiKey.length >= 4 ? text.split(config.ai.apiKey).join('[redacted]') : text);
+
 export class ProviderError extends Error {
   constructor(message: string, public retryable = false, public fallback = retryable, public cooldownMs = 0) {
-    super(message);
+    super(scrub(message));
   }
 }
 export class OutputError extends Error {}

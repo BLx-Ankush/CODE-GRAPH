@@ -5,6 +5,8 @@
 import { ApiError, type ApiClient, type ApplyBody, type ImportBody, type OptionsBody, type RefreshBody, type TransferProgress } from './client';
 import type { Preview, Snapshot } from './types';
 import type {
+  AiSettings,
+  AiSettingsResult,
   ApplyResponse,
   AskResponse,
   Health,
@@ -272,5 +274,30 @@ export class ExampleClient implements ApiClient {
 
   private stale(revision: string, detail: string) {
     return new ApiError(409, { code: 'STALE_REVISION', message: `${detail}; the active revision is ${revision} (example data).`, revision });
+  }
+
+  /** Example data has no service behind it, so there is nothing to configure. */
+  async aiSettings(): Promise<AiSettings> {
+    const h = await this.health();
+    return {
+      provider: 'gemini',
+      mode: h.ai.mode,
+      model: h.ai.model,
+      fallbackModel: '',
+      key: { configured: false, source: 'none', hint: null, updatedAt: null },
+      liveConfigured: false,
+      editable: false,
+      readOnlyReason: 'Example data replays recorded responses and has no service to configure. Switch to the live service to manage API keys.',
+      storage: '',
+    };
+  }
+  async updateAiSettings(): Promise<AiSettingsResult> {
+    throw new ApiError(403, { code: 'SETTINGS_READ_ONLY', message: 'Settings cannot be changed in example data.', revision: null });
+  }
+  async testAiSettings(): Promise<AiSettingsResult> {
+    return { settings: await this.aiSettings(), test: { ok: false, status: 'no-key', message: 'Example data has no API key.', model: '', latencyMs: null } };
+  }
+  async removeAiKey(): Promise<AiSettings> {
+    throw new ApiError(403, { code: 'SETTINGS_READ_ONLY', message: 'Settings cannot be changed in example data.', revision: null });
   }
 }

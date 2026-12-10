@@ -3,7 +3,7 @@
 // Nothing here simulates execution; it only reports what happened.
 import { ApiError, type ApiClient } from './client';
 import type { Preview, Snapshot } from './types';
-import type { ApplyResponse, AskResponse, HistoryResponse, OptionsResponse, PredictionResult, RefreshResult } from './routes';
+import type { AiSettings, AiSettingsResult, ApplyResponse, AskResponse, HistoryResponse, OptionsResponse, PredictionResult, RefreshResult } from './routes';
 
 export interface RequestEvent {
   phase: 'start' | 'end';
@@ -34,6 +34,11 @@ const ROUTES: Record<string, Describe> = {
   discard: (a) => `DELETE /api/v1/projects/${a[0]}/proposals/${a[1]}`,
   predict: (a) => `POST /api/v1/projects/${a[0]}/predictions  proposal=${(a[1] as { proposalId: string }).proposalId}`,
   apply: (a) => `POST /api/v1/projects/${a[0]}/apply  proposal=${(a[1] as { proposalId: string }).proposalId}`,
+  // The key is never part of the logged route or summary.
+  aiSettings: () => 'GET /api/v1/settings/ai',
+  updateAiSettings: (a) => `PUT /api/v1/settings/ai  ${Object.keys(a[0] as object).filter((k) => k !== 'verify').map((k) => (k === 'apiKey' ? 'key' : k)).join(', ')}`,
+  testAiSettings: () => 'POST /api/v1/settings/ai/test',
+  removeAiKey: () => 'DELETE /api/v1/settings/ai/key',
 };
 
 const ABORTABLE = new Set(['ask', 'options', 'preview']);
@@ -73,6 +78,16 @@ function summarize(method: string, res: unknown): string {
       return `brain/history.md for ${(res as HistoryResponse).revision}`;
     case 'removeProject':
       return 'removed';
+    case 'aiSettings':
+    case 'removeAiKey': {
+      const s = res as AiSettings;
+      return s.key.configured ? `key ${s.key.hint} from ${s.key.source} · ${s.model}` : `no key · ${s.model}`;
+    }
+    case 'updateAiSettings':
+    case 'testAiSettings': {
+      const r = res as AiSettingsResult;
+      return `${r.test ? `${r.test.status} · ` : ''}key ${r.settings.key.hint ?? 'none'} · ${r.settings.model}`;
+    }
     default:
       return 'ok';
   }

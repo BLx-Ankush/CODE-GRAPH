@@ -3,6 +3,7 @@
 //   node e2e/run.mjs --mode offline            live client, backend stopped
 //   node e2e/run.mjs --mode live --scratch DIR live backend (AI_MODE=recorded, scratch DATA_DIR) + a scratch TS folder
 //   node e2e/run.mjs --mode real [--project ID] an already analyzed repository on the running backend, read-only
+//   node e2e/run.mjs --mode settings           AI key settings against a Gemini stand-in (see runSettings)
 // Results go to stdout and e2e/artifacts/results-<mode>.json.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -764,6 +765,100 @@ async function runOffline() {
   });
 }
 
+// Settings: AI keys are tested, saved, rotated and removed from the UI. This mode starts a stand-in for the
+// Gemini API on --fake-port (default 8799); start the backend against it with no key of its own:
+//   AI_BASE_URL=http://127.0.0.1:8799/v1beta AI_API_KEY= DATA_DIR=<scratch> npm run demo
+async function runSettings() {
+  const http = await import('node:http');
+  const GOOD = ['e2e-good-key-1234', 'e2e-good-key-5678'];
+  const fakePort = Number(args['fake-port'] ?? 8799);
+  const fake = http.createServer((req, res) => {
+    const key = String(req.headers['x-goog-api-key'] ?? '');
+    res.writeHead(GOOD.includes(key) ? 200 : 400, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(GOOD.includes(key) ? { name: 'models/x' } : { error: { message: 'API key not valid. Please pass a valid API key.' } }));
+  });
+  await new Promise((r) => fake.listen(fakePort, '127.0.0.1', r));
+  const keyInDom = () => page.evaluate((keys) => keys.some((k) => document.body.innerHTML.includes(k)), GOOD);
+  const status = () => page.getByTestId('settings-key-status').textContent();
+  try {
+    const before = await (await fetch(`${API}/api/v1/settings/ai`)).json();
+    assert(!before.key.configured, `the backend for this mode must start without a key (found one from ${before.key.source})`);
+    await newPage('source=live');
+    await check('Settings opens from the entry screen and shows that no key is set', async () => {
+      await page.getByTestId('live-status').waitFor({ timeout: 10000 });
+      await page.getByTestId('status-add-key').click();
+      await page.getByTestId('settings').waitFor();
+      await page.waitForFunction(() => document.querySelector('[data-testid="settings-key-status"]'));
+      const t = await status();
+      assert(t.includes('No key'), t);
+      return t.trim();
+    });
+    await check('A rejected key is not saved', async () => {
+      await page.getByTestId('settings-key-input').fill('wrong-key-0000');
+      await page.getByTestId('settings-save-key').click();
+      await page.getByTestId('settings-result').waitFor();
+      const msg = await page.getByTestId('settings-result').textContent();
+      assert(/rejected/i.test(msg) && /Nothing was saved/.test(msg), msg);
+      assert((await status()).includes('No key'), 'status changed');
+      assert((await page.getByTestId('settings-key-input').inputValue()) === 'wrong-key-0000', 'typed key should stay for correction');
+      return msg.trim();
+    });
+    await check('A valid key is tested and saved; only its last four characters are shown', async () => {
+      await page.getByTestId('settings-key-input').fill(GOOD[0]);
+      await page.getByTestId('settings-save-key').click();
+      await page.waitForFunction(() => document.querySelector('[data-testid="settings-key-status"]')?.textContent?.includes('AI live'));
+      const t = await status();
+      assert(t.includes('Key ending 1234'), t);
+      assert((await page.getByTestId('settings-key-input').inputValue()) === '', 'input not cleared');
+      assert(!(await keyInDom()), 'the key is in the page');
+      const terminal = await page.evaluate(() => window.__cg.getState().terminal.map((l) => `${l.route} ${l.summary ?? ''}`).join('\n'));
+      assert(!GOOD.some((k) => terminal.includes(k)), 'the key is in the request log');
+      const live = await page.evaluate(() => window.__cg.getState().connection.health?.ai.liveConfigured);
+      assert(live === true, 'health not refreshed');
+      return t.trim();
+    });
+    await check('Rotating the key from the workspace takes effect without a restart', async () => {
+      await page.getByTestId('settings-close').click();
+      await page.getByTestId('try-sample').click();
+      await waitFor((x) => x.projectId === 'shop', 'shop');
+      await page.getByTestId('nav-settings').click();
+      await page.waitForFunction(() => document.querySelector('[data-testid="settings-key-status"]')?.textContent?.includes('1234'));
+      await page.getByTestId('settings-key-input').fill(GOOD[1]);
+      await page.getByTestId('settings-save-key').click();
+      await page.waitForFunction(() => document.querySelector('[data-testid="settings-key-status"]')?.textContent?.includes('5678'));
+      const api = await (await fetch(`${API}/api/v1/settings/ai`)).json();
+      assert(api.key.hint === '…5678' && api.key.source === 'settings', JSON.stringify(api.key));
+      const ai = await page.evaluate(() => window.__cg.getState().snapshot.ai);
+      assert(ai.liveConfigured === true, JSON.stringify(ai));
+      return `service now uses …5678; open snapshot reports live AI`;
+    });
+    await check('An unreachable provider offers Save without testing', async () => {
+      await new Promise((r) => fake.close(r));
+      await page.getByTestId('settings-key-input').fill(GOOD[0]);
+      await page.getByTestId('settings-save-key').click();
+      await page.getByTestId('settings-save-untested').waitFor({ timeout: 20000 });
+      assert((await status()).includes('5678'), 'key replaced although untested');
+      await page.getByTestId('settings-save-untested').click();
+      await page.waitForFunction(() => document.querySelector('[data-testid="settings-key-status"]')?.textContent?.includes('1234'));
+      return (await page.getByTestId('settings-result').textContent()).trim();
+    });
+    await check('Removing the saved key turns live AI off; Escape closes Settings', async () => {
+      await page.getByTestId('settings-remove-key').click();
+      await page.getByTestId('settings-remove-confirm').click();
+      await page.waitForFunction(() => document.querySelector('[data-testid="settings-key-status"]')?.textContent?.includes('No key'));
+      const ai = await page.evaluate(() => window.__cg.getState().snapshot.ai);
+      assert(ai.liveConfigured === false, JSON.stringify(ai));
+      await page.keyboard.press('Escape');
+      await page.getByTestId('settings').waitFor({ state: 'detached' });
+      const open = await page.evaluate(() => window.__cg.getState().settingsOpen);
+      assert(open === false, 'still open');
+      return 'saved key removed; snapshot AI off; drawer closed with Escape';
+    });
+  } finally {
+    fake.close();
+  }
+}
+
 async function runLive() {
   const scratch = args.scratch;
   assert(scratch, '--scratch is required');
@@ -1062,6 +1157,7 @@ try {
   if (MODE === 'example') await runExample();
   else if (MODE === 'offline') await runOffline();
   else if (MODE === 'live') await runLive();
+  else if (MODE === 'settings') await runSettings();
   else if (MODE === 'real') await runReal();
 } finally {
   await browser.close();

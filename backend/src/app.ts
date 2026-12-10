@@ -8,6 +8,7 @@ import { Projects, workingDir } from './project/projects.js';
 import { fingerprint } from './util.js';
 import { registerAiRoutes } from './routes-ai.js';
 import { seedShopRecordings } from './ai/seed.js';
+import { aiSettingsView, loadSettings, removeSavedKey, testKey, updateAiSettings, updateSchema } from './settings.js';
 
 const fileSchema = z.object({ path: z.string(), content: z.string() });
 const importSchema = z.object({ displayName: z.string().max(200).default('Imported project'), files: z.array(fileSchema), stripRootFolder: z.boolean().default(false) });
@@ -21,14 +22,43 @@ export function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer
   return r.data;
 }
 
+const hostOf = (headers: Record<string, string | string[] | undefined>) => {
+  const h = headers['x-forwarded-host'] ?? headers.host;
+  return (Array.isArray(h) ? h[0] : h)?.split(',')[0].trim();
+};
+
+/**
+ * Requests without an Origin header (curl, scripts, server-side callers) and same-origin requests pass. A
+ * browser page on any other origin must be listed in config.allowedOrigins. Without this, any web page open
+ * in the same browser could import, delete or replace the AI key through the local service.
+ */
+export function originAllowed(origin: string | undefined, host: string | undefined) {
+  if (!origin) return true;
+  if (config.allowedOrigins.includes(origin)) return true;
+  try {
+    return !!host && new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 export async function buildApp(): Promise<{ app: FastifyInstance; projects: Projects }> {
+  await loadSettings();
   await seedShopRecordings();
   const projects = new Projects();
   await projects.init();
   const app = Fastify({ bodyLimit: 16 * 1024 * 1024, logger: false });
-  // DELETE must be listed: @fastify/cors allows only GET, HEAD and POST by default, so browsers would block
-  // removing a project or discarding a proposal at the preflight.
-  await app.register(cors, { origin: true, methods: ['GET', 'HEAD', 'POST', 'DELETE'] });
+  // PUT and DELETE must be listed: @fastify/cors allows only GET, HEAD and POST by default, so browsers would
+  // block saving settings, removing a project or discarding a proposal at the preflight.
+  await app.register(cors, {
+    delegator: (req, cb) => cb(null, { origin: originAllowed(req.headers.origin, hostOf(req.headers)), methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE'] }),
+  });
+  // CORS only stops a page from reading a response. This also stops other origins from changing anything.
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
+    if (originAllowed(req.headers.origin, hostOf(req.headers))) return;
+    return reply.status(403).send({ code: 'ORIGIN_NOT_ALLOWED', message: `Requests from ${req.headers.origin} are not accepted. Add the origin to ALLOWED_ORIGINS to allow it.`, revision: null });
+  });
 
   app.setErrorHandler((err: any, _req, reply) => {
     if (err instanceof ApiError) return reply.status(err.status).send({ code: err.code, message: err.message, revision: err.revision, ...err.extra });
@@ -52,6 +82,12 @@ export async function buildApp(): Promise<{ app: FastifyInstance; projects: Proj
   app.get('/health', health);
   // The browser calls /api/health: on Vercel every public backend route sits under /api.
   app.get('/api/health', health);
+
+  // AI provider settings. Responses never contain the key itself, only its source and last four characters.
+  app.get('/api/v1/settings/ai', async () => aiSettingsView());
+  app.put('/api/v1/settings/ai', async (req) => updateAiSettings(parse(updateSchema, req.body)));
+  app.post('/api/v1/settings/ai/test', async () => ({ settings: aiSettingsView(), test: await testKey(config.ai.apiKey, config.ai.model) }));
+  app.delete('/api/v1/settings/ai/key', async () => removeSavedKey());
 
   app.get('/api/v1/projects', async () => ({ projects: await projects.list() }));
 

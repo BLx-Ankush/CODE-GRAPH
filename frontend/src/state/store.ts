@@ -139,6 +139,8 @@ interface State {
   buildPanelCollapsed: boolean;
   historyOpen: boolean;
   history: { data: HistoryResponse | null; error: string | null };
+  /** The Settings drawer (AI provider key and models). */
+  settingsOpen: boolean;
   learningTrace: PredictionPath[] | null;
   jobs: Partial<Record<JobKind, JobState>>;
   notices: Notice[];
@@ -209,6 +211,10 @@ interface Actions {
   setBuildPanelCollapsed(c: boolean): void;
   openHistory(): Promise<void>;
   closeHistory(): void;
+  openSettings(): void;
+  closeSettings(): void;
+  /** After a key or model change: refreshes the service status and the open snapshot's AI capabilities in place. */
+  aiSettingsChanged(): Promise<void>;
   addRequirement(text: string, kind: 'requirement' | 'decision'): Promise<boolean>;
   pollStatus(): Promise<void>;
   dismissNotice(id: number): void;
@@ -592,6 +598,7 @@ export const useStore = create<Store>()((set, get) => {
     buildPanelCollapsed: false,
     historyOpen: false,
     history: { data: null, error: null },
+    settingsOpen: false,
     learningTrace: null,
     jobs: {},
     notices: [],
@@ -809,6 +816,7 @@ export const useStore = create<Store>()((set, get) => {
 
     back() {
       const s = get();
+      if (s.settingsOpen) return get().closeSettings();
       if (s.historyOpen) return get().closeHistory();
       if (s.reviewOpen) return set({ reviewOpen: false });
       if (s.conflictTarget) return set({ conflictTarget: null });
@@ -1226,6 +1234,34 @@ export const useStore = create<Store>()((set, get) => {
 
     closeHistory() {
       set({ historyOpen: false });
+    },
+
+    openSettings() {
+      set({ settingsOpen: true });
+    },
+
+    closeSettings() {
+      set({ settingsOpen: false });
+    },
+
+    async aiSettingsChanged() {
+      const { client } = get();
+      try {
+        const health = await client.health();
+        if (get().client === client) set((s) => ({ connection: { ...s.connection, status: 'online', health } }));
+      } catch {
+        // The drawer shows the settings it got back; the entry status updates at the next connection check.
+      }
+      const snap = get().snapshot;
+      if (!snap) return;
+      try {
+        const fresh = await client.snapshot(snap.projectId);
+        const cur = get().snapshot;
+        // Only the AI flags change with a key; nodes, findings and the revision on screen stay as they are.
+        if (cur && cur.projectId === fresh.projectId && cur.revision === fresh.revision) set({ snapshot: { ...cur, ai: fresh.ai, capabilities: fresh.capabilities } });
+      } catch {
+        // A failed refresh leaves the previous capabilities; the next snapshot load corrects them.
+      }
     },
 
     async addRequirement(text, kind) {

@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Button, Callout } from '@openuidev/react-ui';
-import { ArrowRight, FolderOpen, Loader2, Store, Trash2 } from 'lucide-react';
+import { ArrowRight, FolderOpen, Loader2, Settings, Store, Trash2 } from 'lucide-react';
 import type { ProjectSummary } from '@/api/routes';
 import { useGlassPane } from '@/lib/glass/registry';
 import { cls } from '@/lib/motion';
@@ -94,7 +94,16 @@ export function ConnectionStatus() {
     <p className="cg-muted" role="status" data-testid="live-status">
       Live service connected at {client.baseUrl} · {h?.compiler}
       {' · '}
-      {h?.ai.liveConfigured ? `AI live (${h.ai.model})` : 'AI off (navigation and diagnosis need no model)'}
+      {h?.ai.liveConfigured ? (
+        `AI live (${h.ai.model})`
+      ) : (
+        <>
+          AI off (navigation and diagnosis need no model).{' '}
+          <button type="button" className="cg-linkish" onClick={() => useStore.getState().openSettings()} data-testid="status-add-key">
+            Add an API key
+          </button>
+        </>
+      )}
     </p>
   );
 }
@@ -250,6 +259,7 @@ export function EntryScreen() {
   const importFolder = useStore((s) => s.importFolder);
   const importExample = useStore((s) => s.importExample);
   const openProject = useStore((s) => s.openProject);
+  const openSettings = useStore((s) => s.openSettings);
   const picker = useFolderPicker((p) => void importFolder(p));
   const example = client.kind === 'example';
   const busy = importJob?.status === 'running';
@@ -259,6 +269,9 @@ export function EntryScreen() {
     <main className="cg-entry" aria-labelledby="entry-title">
       <div className="cg-entry__inner">
         <header className="cg-entry__head">
+          <button type="button" className="cg-icon-btn cg-entry__settings" onClick={openSettings} aria-label="Settings" title="Settings" data-testid="open-settings">
+            <Settings size={16} />
+          </button>
           <p className="cg-brand">CodeGraph</p>
           <h1 id="entry-title">See a TypeScript project's architecture and follow each issue to its line.</h1>
           <p className="cg-muted">Open a folder from your machine. The local service analyzes it with the TypeScript compiler and never writes to your folder.</p>

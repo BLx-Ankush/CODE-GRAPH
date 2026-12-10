@@ -7,7 +7,7 @@
 // The header and its Project menu stay the canonical controls (and keep their test ids);
 // these rows call the same store actions, so both paths behave identically.
 import { useMemo, useRef, useState, type ComponentProps } from 'react';
-import { ChevronRight, ChevronsUpDown, Download, FileCode2, FolderSync, GraduationCap, Hammer, History, Layers, LogOut, PackageCheck, Play, RotateCcw, Search, Waypoints, Workflow } from 'lucide-react';
+import { ChevronRight, ChevronsUpDown, Download, FileCode2, FolderSync, GraduationCap, Hammer, History, Layers, LogOut, PackageCheck, Play, RotateCcw, Search, Settings, Waypoints, Workflow } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import {
@@ -271,6 +271,12 @@ function ProjectActions() {
         <SidebarMenuButton tooltip="Export PNG" onClick={() => void canvasBridge.current?.exportPng()} data-testid="nav-export">
           <Download />
           <span>Export PNG</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+      <SidebarMenuItem>
+        <SidebarMenuButton tooltip="Settings" onClick={s.openSettings} data-testid="nav-settings">
+          <Settings />
+          <span>Settings</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
       <SidebarMenuItem>
