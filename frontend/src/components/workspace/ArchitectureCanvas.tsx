@@ -6,7 +6,7 @@
 // reset, auto-arrange), never on selection, chat or build updates.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow, type NodeChangeset, type Viewport } from '@xyflow/react';
-import { CornerLeftUp, LayoutGrid, Maximize, Minus, Plus, Undo2, X } from 'lucide-react';
+import { CornerLeftUp, Focus, LayoutGrid, Maximize, Minus, Plus, Undo2, X } from 'lucide-react';
 import { SegPill, travel } from '@/components/motion';
 import { computeConflicts } from '@/graph/conflicts';
 import { EdgePulseContext, edgeTypes, type PulseTone } from '@/graph/edges';
@@ -15,8 +15,10 @@ import { labelOf, spanText, trail } from '@/graph/model';
 import { bounds, type P } from '@/graph/pack';
 import { downloadDataUrl, exportGraphPng } from '@/lib/exportPng';
 import { cls, prefersReducedMotion } from '@/lib/motion';
+import { neighborhood } from '@/state/focusPolicy';
 import { computePositions, useLayout } from '@/state/positions';
 import { scopeNode, useActiveBuild, useStore, type LegendFocus } from '@/state/store';
+import { CanvasActionBar } from './ActionBar';
 import { ArchitectureNode, FrameNode, drill } from './ArchitectureNode';
 import { ConflictDetailsPopover } from './ConflictDetailsPopover';
 import { DiagnosticsLegend } from './DiagnosticsLegend';
@@ -103,6 +105,8 @@ function Toolbar({ level, onFit, onArrange, onReset, hasManual }: { level: Level
   const setPatchView = useStore((s) => s.setPatchView);
   const guided = useStore((s) => s.interaction === 'guided');
   const impact = useStore((s) => s.impact);
+  const focusScope = useStore((s) => s.focusScope);
+  const setFocusScope = useStore((s) => s.setFocusScope);
   const d = prefersReducedMotion() ? 0 : 180;
   const predictionPending = !!build?.preview?.prediction && !build.prediction && guided;
   const modes: { id: EdgeMode; label: string; title: string }[] = [
@@ -136,6 +140,17 @@ function Toolbar({ level, onFit, onArrange, onReset, hasManual }: { level: Level
           </button>
         ))}
       </div>
+      <button
+        type="button"
+        className={cls('cg-tool cg-focus', focusScope === 'neighborhood' && 'is-on')}
+        aria-pressed={focusScope === 'neighborhood'}
+        onClick={() => setFocusScope(focusScope === 'all' ? 'neighborhood' : 'all')}
+        title={focusScope === 'all' ? 'Focus: All. Spotlight the selection and its direct dependencies (F)' : 'Focus: Active module. Show every component again (F)'}
+        data-testid="focus-scope"
+      >
+        <Focus size={13} aria-hidden="true" />
+        Focus<span className="cg-focus__value">{focusScope === 'all' ? 'All' : 'Module'}</span>
+      </button>
       {impact && (
         <button type="button" className="cg-tool is-trace" onClick={() => useStore.getState().clearTrace()} title="Stop highlighting the traced conflict paths" data-testid="clear-trace">
           <X size={13} /> Clear trace
@@ -187,6 +202,8 @@ function Inner() {
   const learningTrace = useStore((s) => s.learningTrace);
   const camera = useStore((s) => s.camera);
   const legendFocus = useStore((s) => s.legendFocus);
+  const focusScope = useStore((s) => s.focusScope);
+  const conflictTarget = useStore((s) => s.conflictTarget);
   const key = scopeKey(scope);
   const view = useLayout((s) => s.views[key]);
   const [drag, setDragState] = useState<Record<string, P>>({});
@@ -271,8 +288,39 @@ function Inner() {
       const r = rep(build.moduleId);
       if (r) processing.add(r);
     }
-    return { selected: rep(selection.nodeId), highlightNodes: hiNodes, highlightEdges: hiEdges, processing, manual: new Set(Object.keys(view?.manual ?? {})), focus: legendFocus ? FOCUS[legendFocus] : null };
-  }, [level, idx, selection.nodeId, impactEdges, build, view, legendFocus]);
+    const selected = rep(selection.nodeId);
+    // Focus Mode: the selected component and its 1-hop neighborhood stay crisp; the rest dims (positions untouched).
+    const center = focusScope === 'neighborhood' && selected && selected !== level.frame?.id && level.items.some((i) => i.id === selected) ? selected : null;
+    const spotlight = center ? neighborhood(level.edges.map((e) => ({ source: e.source, target: e.target, kind: e.data.kind })), center, level.frame?.id) : null;
+    // Isolation: a Builder view keeps what changed and what it connects to; an open conflict keeps its causal chain.
+    let context: Set<string> | null = null;
+    if (patchView !== 'current') {
+      const keep = new Set<string>();
+      for (const i of level.items) if (i.data.change && i.data.change !== 'existing') keep.add(i.id);
+      for (const e of level.edges)
+        if (e.data.change && e.data.change !== 'existing') {
+          keep.add(e.source);
+          keep.add(e.target);
+        }
+      context = keep.size ? keep : null;
+    } else if (conflictTarget && !hiNodes.size) {
+      const c = viewConflicts.get(conflictTarget);
+      if (c?.kind) {
+        const ids = [conflictTarget];
+        for (const dg of c.kind === 'affected' ? c.affectedBy : c.diagnostics) {
+          if (dg.nodeId) ids.push(dg.nodeId);
+          if (dg.moduleId) ids.push(dg.moduleId);
+          for (const p of dg.impactPaths) {
+            ids.push(p.affectedNodeId);
+            for (const pe of p.edges) ids.push(pe.fromId, pe.toId);
+          }
+        }
+        const keep = new Set(ids.map(rep).filter(Boolean) as string[]);
+        context = keep.size > 1 ? keep : null;
+      }
+    }
+    return { selected, highlightNodes: hiNodes, highlightEdges: hiEdges, processing, manual: new Set(Object.keys(view?.manual ?? {})), focus: legendFocus ? FOCUS[legendFocus] : null, spotlight, context };
+  }, [level, idx, selection.nodeId, impactEdges, build, view, legendFocus, focusScope, patchView, conflictTarget, viewConflicts]);
 
   const flow = useMemo(() => {
     if (!level || !deco) return { nodes: [] as CgNode[], edges: [] as CgEdge[] };
@@ -345,6 +393,48 @@ function Inner() {
     // Runs for a new camera request (and once the new level has nodes), never for unrelated updates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camera.token, level?.key, flow.nodes.length > 0]);
+
+  // When the canvas narrows (the inspector dock opens beside it), pan just enough to keep the selection on screen.
+  // Only on a shrink: selection alone never moves the camera, and nothing moves when the canvas widens.
+  const keepVisible = useRef<{ nodes: CgNode[]; selected: string | null }>({ nodes: [], selected: null });
+  keepVisible.current = { nodes: flow.nodes, selected: deco?.selected ?? null };
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let prev = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth;
+      const shrunk = w < prev - 1;
+      prev = w;
+      const { nodes, selected } = keepVisible.current;
+      const n = shrunk && selected ? nodes.find((x) => x.id === selected) : null;
+      if (!n) return;
+      const vp = rf.getViewport();
+      const left = n.position.x * vp.zoom + vp.x;
+      const right = left + (n.width ?? 0) * vp.zoom;
+      const margin = 24;
+      if (right - left > w - margin * 2) return;
+      const dx = right > w - margin ? w - margin - right : left < margin ? margin - left : 0;
+      if (Math.abs(dx) >= 1) void rf.setViewport({ x: vp.x + dx, y: vp.y, zoom: vp.zoom }, glide(prefersReducedMotion() ? 0 : GLIDE_MS));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [rf]);
+
+  // F toggles Focus Mode, like the toolbar pill. Ignored while typing or with a modifier.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'f' && e.key !== 'F') return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      e.preventDefault();
+      const s = useStore.getState();
+      s.setFocusScope(s.focusScope === 'all' ? 'neighborhood' : 'all');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const onMoveEnd = useCallback((_: unknown, vp: Viewport) => level && memory.current.set(level.key, vp), [level]);
 
@@ -538,8 +628,14 @@ function Inner() {
               {scope.level === 'application' ? 'Application' : scope.level === 'feature' ? (scope.folder ? 'Folder' : 'Feature') : scope.level === 'module' ? 'Module' : 'Function'} · {scope.level === 'feature' && scope.folder ? scope.folder : labelOf(idx, scopeNode(scope))}
             </span>
             {hasManual && <span className="cg-viewlabel__manual">manual layout</span>}
+            {deco?.spotlight && (
+              <span className="cg-viewlabel__focus" data-testid="focus-count">
+                focus · {deco.spotlight.size} of {level.items.length}
+              </span>
+            )}
           </div>
         )}
+        <CanvasActionBar />
       </div>
       <ConflictDetailsPopover containerRef={containerRef} anchor={positions} />
     </div>

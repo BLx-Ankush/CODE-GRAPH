@@ -101,6 +101,8 @@ export const ArchitectureNode = memo(function ArchitectureNode({ data }: NodePro
             data.focused && 'is-focused',
             data.processing && 'is-processing',
             data.change && `is-${data.change}`,
+            data.unfocused && 'is-unfocused',
+            data.context && 'is-context',
           )}
           data-node={data.refId}
           title={data.description ? `${data.label}\n${data.description}` : data.label}

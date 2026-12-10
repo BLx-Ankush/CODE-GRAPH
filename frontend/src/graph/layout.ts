@@ -46,6 +46,10 @@ export interface CgNodeData extends Record<string, unknown> {
   dimmed?: boolean;
   focused?: boolean;
   processing?: boolean;
+  /** Outside the Focus Mode spotlight (the selection and its direct dependencies). */
+  unfocused?: boolean;
+  /** Background context while a conflict chain or a Builder change is isolated. */
+  context?: boolean;
 }
 
 export interface CgEdgeData extends Record<string, unknown> {
@@ -783,6 +787,10 @@ export interface Decorations {
   processing: Set<string>;
   manual: Set<string>;
   focus: ((d: CgNodeData) => boolean) | null;
+  /** Focus Mode: the nodes kept crisp; null shows everything. Never changes positions. */
+  spotlight?: Set<string> | null;
+  /** Isolation: the nodes in the foreground (a conflict's causal chain, a Builder change); null for none. */
+  context?: Set<string> | null;
 }
 
 type Side = 'l' | 'r' | 't' | 'b';
@@ -839,6 +847,8 @@ export function toFlow(level: Level, pos: Record<string, P>, deco: Decorations):
       manual: deco.manual.has(i.id),
       focused: !!deco.focus && !focusMiss,
       dimmed: (hiActive && !deco.highlightNodes.has(i.id) && i.id !== deco.selected && !(i.data.change && i.data.change !== 'existing')) || focusMiss,
+      unfocused: !!deco.spotlight && !deco.spotlight.has(i.id),
+      context: !!deco.context && !deco.context.has(i.id),
     };
     nodes.push({ id: i.id, type: 'cgNode', position: p, width: i.w, height: i.h, data, draggable: true, selectable: true, focusable: true, zIndex: i.id === deco.selected ? 3 : 2 });
   }
@@ -878,7 +888,19 @@ export function toFlow(level: Level, pos: Record<string, P>, deco: Decorations):
       targetHandle: `t-${t}`,
       type,
       label,
-      className: ['cg-edge', `cg-edge--${e.data.kind}`, hi && 'is-hi', rel && 'is-related', dim && 'is-dim', ch && ch !== 'existing' && `is-${ch}`, e.data.external && 'is-external'].filter(Boolean).join(' '),
+      className: [
+        'cg-edge',
+        `cg-edge--${e.data.kind}`,
+        hi && 'is-hi',
+        rel && 'is-related',
+        dim && 'is-dim',
+        ch && ch !== 'existing' && `is-${ch}`,
+        e.data.external && 'is-external',
+        deco.spotlight && e.source !== deco.selected && e.target !== deco.selected && 'is-unfocused',
+        deco.context && !(deco.context.has(e.source) && deco.context.has(e.target)) && 'is-context',
+      ]
+        .filter(Boolean)
+        .join(' '),
       markerEnd: e.data.kind === 'contains' ? undefined : { type: MarkerType.ArrowClosed, width: 12, height: 12, color },
       style: {
         stroke: color,

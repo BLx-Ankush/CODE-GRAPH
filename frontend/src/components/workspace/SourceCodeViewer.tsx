@@ -1,22 +1,31 @@
-// Focused, read-only source inspector docked beside the canvas. From the top: a file bar
-// (path, location badge, close), the statement inspector for a selected statement (status,
-// intended contract, data flow), the AI action row, then the code with a line gutter and
-// syntax colors. Arrow keys move a line cursor, Enter selects the narrowest graph node for
-// that line, Escape returns focus to the graph. The panel is resizable from its left edge.
+// The inspector dock beside the canvas. What it mounts comes from the focus policy
+// (state/focusPolicy.ts): nothing at the application level with nothing selected; a feature
+// summary; a module focus with its source behind "View source"; conflict triage with the
+// evidence and the fix first; or the IDE source viewer for a statement or a cited line.
+// While a build runs the dock steps aside for the Builder cards in the AI workspace.
+//
+// Source view, from the top: file bar (path, location badge, close), the statement
+// inspector, the action row, then the code with a line gutter and syntax colors. Arrow keys
+// move a line cursor, Enter selects the narrowest graph node for that line, Escape returns
+// focus to the graph. The dock is resizable from its left edge.
 //
 // Color carries meaning: the selected range is a blue wash unless it holds a finding, which
 // turns it red (error) or amber (warning). The wash glides between selections.
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
-import { AlertTriangle, ArrowRight, Bot, CircleAlert, FileCode2, FileJson, Wrench, X } from 'lucide-react';
-import type { Diagnostic, Span } from '@/api/types';
-import { LINE_SPRING, drawerPresence, useLatest } from '@/components/motion';
-import { explainNode, type Sourced } from '@/graph/explain';
+import { ArrowRight, Code2, FileCode2, X } from 'lucide-react';
+import type { GraphNode, Span } from '@/api/types';
+import { LINE_SPRING, drawerPresence } from '@/components/motion';
+import { explainNode } from '@/graph/explain';
 import { functionOf, labelOf, moduleOf, narrowestNodeAt, qualifiedLabel, spanText, statementDependencies } from '@/graph/model';
 import { cls, useReducedMotion } from '@/lib/motion';
-import { lexLine, lexLines, sliceToks, type Tok } from '@/lib/syntax';
-import { useStore } from '@/state/store';
+import { lexLine, lexLines, sliceToks } from '@/lib/syntax';
+import { useStore, type SourceView as Source } from '@/state/store';
+import { useFocusPlan, type FocusView } from '@/state/useFocusPlan';
+import { ActionButtons } from './ActionBar';
 import { CodePills } from './ConflictDetailsPopover';
+import { Code, ContractRow, DiagnosticCard, peekHandlers, unpeekAll } from './inspectorParts';
+import { NodeInspector } from './NodeInspector';
 import { ConflictIndicator } from './ui';
 
 const WIDTH_KEY = 'codegraph.sourceWidth';
@@ -50,110 +59,9 @@ function badgeText(r: Span): string {
   return r.startColumn && r.endColumn ? `L${r.startLine}:${r.startColumn}–${r.endColumn}` : `L${r.startLine}`;
 }
 
-/** Colored tokens. Plain text stays a text node, so long files add few elements. */
-function Code({ toks }: { toks: Tok[] }) {
-  return (
-    <>
-      {toks.map((t, i) => (t.k === 'plain' ? <Fragment key={i}>{t.t}</Fragment> : <span key={i} className={`tk-${t.k}`}>{t.t}</span>))}
-    </>
-  );
-}
+// ------------------------------------------------------------- statement
 
-/** Highlights a canvas node (and the edges into it) while a dependency chip is hovered or focused. */
-function peek(id: string, on: boolean) {
-  const canvas = document.querySelector('.cg-canvas');
-  if (!canvas) return;
-  const set = (el: Element) => (on ? el.setAttribute('data-peek', '') : el.removeAttribute('data-peek'));
-  canvas.querySelectorAll(`[data-node="${CSS.escape(id)}"]`).forEach(set);
-  canvas.querySelectorAll('.react-flow__edge').forEach((e) => (e.getAttribute('data-testid') ?? '').endsWith(`->${id}`) && set(e));
-}
-const unpeekAll = () => document.querySelectorAll('[data-peek]').forEach((el) => el.removeAttribute('data-peek'));
-
-// ------------------------------------------------------------- inspector
-
-/** Splits a source label such as "Responsibility of Products (codegraph.json)" into its text and file. */
-function sourceParts(source: string): { tag: string; file: string | null } {
-  const m = /\s*\(([^(),]+\.(?:json|md|ts|tsx|js))(?:,\s*([^)]*))?\)\s*$/.exec(source);
-  if (!m) return { tag: source, file: null };
-  return { tag: `${source.slice(0, m.index)}${m[2] ? ` · ${m[2]}` : ''}`, file: m[1] };
-}
-
-function FileChip({ file }: { file: string }) {
-  const hasFile = useStore((s) => !!s.snapshot?.files.some((f) => f.path === file));
-  const a = useStore.getState();
-  const Icon = file.endsWith('.json') ? FileJson : FileCode2;
-  const body = (
-    <>
-      <Icon size={11} aria-hidden="true" />
-      {file}
-    </>
-  );
-  if (file === 'brain/history.md')
-    return (
-      <button type="button" className="cg-filechip is-link" onClick={() => void a.openHistory()} title="Open project context (brain/history.md)">
-        {body}
-      </button>
-    );
-  if (hasFile)
-    return (
-      <button type="button" className="cg-filechip is-link" onClick={() => a.openFile(file)} title={`Open ${file}`}>
-        {body}
-      </button>
-    );
-  return <span className="cg-filechip">{body}</span>;
-}
-
-function ContractRow({ x }: { x: Sourced }) {
-  const { tag, file } = sourceParts(x.source);
-  const signature = /signature/i.test(x.source);
-  return (
-    <div className="cg-contract__row">
-      <div className="cg-contract__meta">
-        <span className={cls('cg-microtag', x.tone && `tone-${x.tone}`)}>{tag}</span>
-        {file && <FileChip file={file} />}
-      </div>
-      {signature ? (
-        <pre className="cg-contract__sig">
-          <Code toks={lexLine(x.text).toks} />
-        </pre>
-      ) : (
-        <p className="cg-contract__text">{x.text}</p>
-      )}
-    </div>
-  );
-}
-
-function DiagnosticCard({ d, extra }: { d: Diagnostic; extra: Sourced[] }) {
-  const error = d.severity === 'error';
-  const codes = [...new Set(d.evidence.map((e) => e.code).filter(Boolean))] as string[];
-  const checks = [...new Set(d.evidence.map((e) => e.check))].join(' + ');
-  const Icon = error ? CircleAlert : AlertTriangle;
-  return (
-    <div className={cls('cg-obs', error ? 'is-error' : 'is-warning')}>
-      <div className="cg-obs__head">
-        <Icon size={14} aria-hidden="true" />
-        <strong>{error ? 'Error' : 'Warning'}</strong>
-        {codes.map((c) => (
-          <span key={c} className="code-pill">
-            {c}
-          </span>
-        ))}
-        <span className="cg-obs__cause">cause {d.causeStatus}</span>
-      </div>
-      <p className="cg-obs__msg">
-        <CodePills text={d.message} />
-      </p>
-      <p className="cg-obs__src">{checks}</p>
-      {extra.map((x, i) => (
-        <p key={i} className="cg-obs__extra">
-          <CodePills text={x.text} />
-        </p>
-      ))}
-    </div>
-  );
-}
-
-function StatementInspector({ stmtId }: { stmtId: string }) {
+function StatementInspector({ stmtId, view }: { stmtId: string; view: FocusView }) {
   const idx = useStore((s) => s.idx)!;
   const conflicts = useStore((s) => s.conflicts);
   const history = useStore((s) => s.history.data);
@@ -170,7 +78,65 @@ function StatementInspector({ stmtId }: { stmtId: string }) {
   const extra = ex.observed.filter((o) => !diags.some((d) => o.text === d.message));
   const kind = n.detail?.statementKind?.replace(/Statement$/, '').replace(/^First$/, 'Declaration') ?? 'Code';
   const bindings = deps.bindings.filter((b) => b.parameter);
-  const chip = (id: string) => ({ onMouseEnter: () => peek(id, true), onMouseLeave: () => peek(id, false), onFocus: () => peek(id, true), onBlur: () => peek(id, false) });
+  const healthy = !diags.length && !extra.length;
+  const triage = view.collapseSecondary;
+
+  const intended = ex.intended.length > 0 && (
+    <div className="cg-insp__section">
+      <h4 className="cg-insp__label">Intended</h4>
+      <div className="cg-contract">
+        {ex.intended.slice(0, 4).map((x, i) => (
+          <ContractRow key={i} x={x} />
+        ))}
+      </div>
+    </div>
+  );
+  const flow = (deps.calls.length > 0 || bindings.length > 0) && (
+    <div className="cg-insp__section">
+      <h4 className="cg-insp__label">Data flow</h4>
+      <ul className="cg-flows">
+        {deps.calls.map((x, i) => {
+          const mod = moduleOf(idx, x.toId);
+          return (
+            <li key={`c${i}`}>
+              <button type="button" className="cg-flow" onClick={() => a.goTo(x.toId)} aria-label={`calls ${qualifiedLabel(idx, x.toId)}`} title={`Go to ${qualifiedLabel(idx, x.toId)}`} {...peekHandlers(x.toId)}>
+                <span className="cg-flow__verb">calls</span>
+                {mod && mod !== x.toId && <span className="cg-flow__scope">{labelOf(idx, mod)}</span>}
+                {mod && mod !== x.toId && <ArrowRight className="cg-flow__arrow" aria-hidden="true" />}
+                <code className="cg-flow__tok tk-fn">{labelOf(idx, x.toId)}</code>
+              </button>
+            </li>
+          );
+        })}
+        {bindings.map((b, i) => (
+          <li key={`b${i}`}>
+            <button
+              type="button"
+              className="cg-flow"
+              onClick={() => a.goTo(b.toId)}
+              aria-label={`passes ${b.argument} as ${b.parameter} to ${labelOf(idx, b.toId)}${b.result ? `, result ${b.result}` : ''}`}
+              title={`Go to ${qualifiedLabel(idx, b.toId)}`}
+              {...peekHandlers(b.toId)}
+            >
+              <code className="cg-flow__tok">{b.argument}</code>
+              <ArrowRight className="cg-flow__arrow" aria-hidden="true" />
+              <code className="cg-flow__tok tk-fn">
+                {labelOf(idx, b.toId)}
+                {b.parameter !== b.argument && <span className="cg-flow__param">({b.parameter})</span>}
+              </code>
+              {b.result && (
+                <>
+                  <ArrowRight className="cg-flow__arrow" aria-hidden="true" />
+                  <code className="cg-flow__tok">{b.result}</code>
+                </>
+              )}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
   return (
     <section className="cg-stmt" aria-label="Statement details" data-testid="statement-inspector">
       <header className="cg-insp__hero">
@@ -183,7 +149,15 @@ function StatementInspector({ stmtId }: { stmtId: string }) {
             </span>
           )}
         </div>
-        {c?.kind && <ConflictIndicator conflict={c} onOpen={() => a.openConflict(stmtId)} />}
+        {/* Healthy is one quiet badge, never a card. It states what was observed, nothing more. */}
+        {healthy ? (
+          <span className="cg-badge is-ok" title="No diagnostic or failed check points at this statement">
+            <span className="cg-badge__dot" aria-hidden="true" />
+            No problem observed
+          </span>
+        ) : (
+          c?.kind && <ConflictIndicator conflict={c} onOpen={() => a.openConflict(stmtId)} />
+        )}
       </header>
       <pre className="cg-insp__code">
         <Code toks={lexLine(n.label).toks} />
@@ -193,9 +167,17 @@ function StatementInspector({ stmtId }: { stmtId: string }) {
         {n.span.endLine !== n.span.startLine ? `–${n.span.endLine}` : ''}
       </p>
 
-      {diags.length > 0 ? (
-        diags.map((d, i) => <DiagnosticCard key={d.id} d={d} extra={i === 0 ? extra : []} />)
-      ) : extra.length > 0 ? (
+      {diags.map((d, i) => (
+        <DiagnosticCard key={d.id} d={d} extra={i === 0 ? extra : []}>
+          {/* Triage: the repair sits with the evidence, at the top. */}
+          {i === 0 && triage && view.dockActions.includes('fix') && (
+            <div className="cg-triage__cta">
+              <ActionButtons actions={['fix']} subject={n} variant="dock" />
+            </div>
+          )}
+        </DiagnosticCard>
+      ))}
+      {!diags.length && extra.length > 0 && (
         <div className="cg-obs is-warning">
           {extra.map((x, i) => (
             <p key={i} className="cg-obs__extra">
@@ -203,73 +185,22 @@ function StatementInspector({ stmtId }: { stmtId: string }) {
             </p>
           ))}
         </div>
-      ) : (
-        <div className="cg-obs is-ok" role="status">
-          <span className="cg-obs__dot" aria-hidden="true" />
-          No problem observed
-        </div>
       )}
 
-      <div className="cg-insp__section">
-        <h4 className="cg-insp__label">Intended</h4>
-        {ex.intended.length ? (
-          <div className="cg-contract">
-            {ex.intended.slice(0, 4).map((x, i) => (
-              <ContractRow key={i} x={x} />
-            ))}
+      {triage && (intended || flow) ? (
+        <details className="cg-acc">
+          <summary>{intended && flow ? 'Intended contract and data flow' : intended ? 'Intended contract' : 'Data flow'}</summary>
+          <div className="cg-acc__body">
+            {intended}
+            {flow}
           </div>
-        ) : (
-          <p className="cg-insp__empty">Nothing states the intended behavior of this statement.</p>
-        )}
-      </div>
-
-      <div className="cg-insp__section">
-        <h4 className="cg-insp__label">Data flow</h4>
-        {deps.calls.length || bindings.length ? (
-          <ul className="cg-flows">
-            {deps.calls.map((x, i) => {
-              const mod = moduleOf(idx, x.toId);
-              return (
-                <li key={`c${i}`}>
-                  <button type="button" className="cg-flow" onClick={() => a.goTo(x.toId)} aria-label={`calls ${qualifiedLabel(idx, x.toId)}`} title={`Go to ${qualifiedLabel(idx, x.toId)}`} {...chip(x.toId)}>
-                    <span className="cg-flow__verb">calls</span>
-                    {mod && mod !== x.toId && <span className="cg-flow__scope">{labelOf(idx, mod)}</span>}
-                    {mod && mod !== x.toId && <ArrowRight className="cg-flow__arrow" aria-hidden="true" />}
-                    <code className="cg-flow__tok tk-fn">{labelOf(idx, x.toId)}</code>
-                  </button>
-                </li>
-              );
-            })}
-            {bindings.map((b, i) => (
-              <li key={`b${i}`}>
-                <button
-                  type="button"
-                  className="cg-flow"
-                  onClick={() => a.goTo(b.toId)}
-                  aria-label={`passes ${b.argument} as ${b.parameter} to ${labelOf(idx, b.toId)}${b.result ? `, result ${b.result}` : ''}`}
-                  title={`Go to ${qualifiedLabel(idx, b.toId)}`}
-                  {...chip(b.toId)}
-                >
-                  <code className="cg-flow__tok">{b.argument}</code>
-                  <ArrowRight className="cg-flow__arrow" aria-hidden="true" />
-                  <code className="cg-flow__tok tk-fn">
-                    {labelOf(idx, b.toId)}
-                    {b.parameter !== b.argument && <span className="cg-flow__param">({b.parameter})</span>}
-                  </code>
-                  {b.result && (
-                    <>
-                      <ArrowRight className="cg-flow__arrow" aria-hidden="true" />
-                      <code className="cg-flow__tok">{b.result}</code>
-                    </>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="cg-insp__empty">{diags.some((d) => d.rule === 'unresolved-reference') ? 'Its call target does not resolve, so no dependency edge exists.' : 'No resolved calls in this statement.'}</p>
-        )}
-      </div>
+        </details>
+      ) : (
+        <>
+          {intended}
+          {flow}
+        </>
+      )}
 
       {learning && ex.plain.length > 0 && (
         <div className="cg-plain" data-testid="statement-plain">
@@ -282,37 +213,34 @@ function StatementInspector({ stmtId }: { stmtId: string }) {
   );
 }
 
-/** Explain (and Fix with AI when the statement holds a finding), between the inspector and the code. */
-function InspectorActions({ stmtId }: { stmtId: string }) {
-  const idx = useStore((s) => s.idx)!;
-  const caps = useStore((s) => s.snapshot?.capabilities);
-  const busy = useStore((s) => s.jobs.options?.status === 'running' || s.jobs.preview?.status === 'running');
+/** The dock's actions for a statement (Explain; Fix sits in the triage card), plus the source toggle. */
+function StatementActions({ statement, view, sourceOpen }: { statement: GraphNode; view: FocusView; sourceOpen: boolean }) {
   const a = useStore.getState();
-  const diags = idx.snap.diagnostics.filter((d) => d.nodeId === stmtId);
-  const canFix = diags.some((d) => d.moduleId && !d.coverageLimit) && !!caps?.suggest && !!caps.preview;
+  const rest = view.dockActions.filter((x) => x !== 'fix' || !view.collapseSecondary);
+  if (!rest.length && sourceOpen) return null;
   return (
     <div className="cg-insp__actions" role="group" aria-label="Statement actions">
-      <button type="button" className="cg-ghost" onClick={() => a.explainWithAI(stmtId)} disabled={!caps?.explore} title={caps?.explore ? undefined : 'Explorer needs model access or a recorded example for this source'}>
-        <Bot size={14} /> Explain this statement
-      </button>
-      {diags.length > 0 && (
-        <button type="button" className="cg-ghost is-fix" onClick={() => a.fixWithAI(stmtId)} disabled={!canFix || busy} title={canFix ? undefined : 'Builder needs model access or a recorded example, and a finding with a module'}>
-          <Wrench size={14} /> Fix with AI
+      <ActionButtons actions={rest} subject={statement} variant="dock" />
+      {!sourceOpen && statement.span && (
+        <button type="button" className="cg-ghost is-quiet" onClick={() => a.openSpan(statement.span!, 'node')} data-testid="view-source">
+          <Code2 size={14} aria-hidden="true" /> View source
         </button>
       )}
     </div>
   );
 }
 
-// ------------------------------------------------------------------ panel
+// ------------------------------------------------------------------ dock
 
-/** The drawer springs in from the side it docks to; its content stays while it leaves. */
 export function SourceCodeViewer() {
-  const open = useStore((s) => !!s.source && !!s.idx);
-  return <AnimatePresence mode="wait">{open && <SourcePane key="source" />}</AnimatePresence>;
+  const view = useFocusPlan();
+  const ready = useStore((s) => !!s.idx);
+  const open = ready && view.dock !== 'none' && view.dock !== 'builder-studio';
+  // Exiting keeps the last view (AnimatePresence holds the element with its last props).
+  return <AnimatePresence mode="wait">{open && <DockPane key="dock" view={view} />}</AnimatePresence>;
 }
 
-/** Drag (or arrow keys) on the left edge widens or narrows the panel; the width is remembered. */
+/** Drag (or arrow keys) on the left edge widens or narrows the dock; the width is remembered. */
 function useResizableWidth() {
   const [width, setWidth] = useState(loadWidth);
   const latest = useRef(width);
@@ -345,20 +273,62 @@ function useResizableWidth() {
   return { width, onPointerDown, onKeyDown };
 }
 
-function SourcePane() {
-  const source = useLatest(useStore((s) => s.source));
+function DockPane({ view }: { view: FocusView }) {
+  const resize = useResizableWidth();
+  const dismiss = useStore((s) => s.dismissDock);
+  const subject = view.subject;
+  const statement = subject?.kind === 'statement' ? subject : null;
+  const nodePanel = !statement && subject && (view.dock === 'feature-summary' || view.dock === 'module-focus' || view.dock === 'conflict-triage') ? subject : null;
+  const source = view.showSource ? view.source : null;
+  return (
+    <motion.aside className={cls('cg-source cg-insp', `is-${view.dock}`)} aria-label="Inspector" data-testid="inspector-dock" data-mode={view.dock} style={{ ['--src-w' as string]: `${resize.width}px` }} {...drawerPresence}>
+      <div
+        className="cg-insp__resize"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize inspector"
+        aria-valuemin={WIDTH.min}
+        aria-valuemax={WIDTH.max}
+        aria-valuenow={resize.width}
+        tabIndex={0}
+        onPointerDown={resize.onPointerDown}
+        onKeyDown={resize.onKeyDown}
+        title="Drag to resize"
+      />
+      {nodePanel && <NodeInspector node={nodePanel} view={view} compact={!!source} />}
+      {source ? (
+        <SourcePane source={source} statement={statement} view={view} onClose={nodePanel ? () => useStore.getState().closeSource() : () => (useStore.getState().closeSource(), dismiss(true))} />
+      ) : statement ? (
+        <section className="cg-insp__src" aria-label="Statement">
+          <header className="cg-source__head">
+            <div className="cg-source__title">
+              <FileCode2 size={14} className="cg-insp__fileicon" aria-hidden="true" />
+              <span className="cg-source__path">{statement.span?.path ?? statement.label}</span>
+            </div>
+            <button type="button" className="cg-icon-btn" aria-label="Close inspector" onClick={() => dismiss(true)} data-testid="close-inspector">
+              <X size={15} />
+            </button>
+          </header>
+          <motion.div key={statement.id} className="cg-insp__body cg-scroll-fade is-solo" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.14, ease: 'easeOut' }}>
+            <StatementInspector stmtId={statement.id} view={view} />
+          </motion.div>
+          <StatementActions statement={statement} view={view} sourceOpen={false} />
+        </section>
+      ) : null}
+    </motion.aside>
+  );
+}
+
+function SourcePane({ source, statement, view, onClose }: { source: Source; statement: GraphNode | null; view: FocusView; onClose: () => void }) {
   const snap = useStore((s) => s.snapshot);
   const idx = useStore((s) => s.idx);
-  const selection = useStore((s) => s.selection.nodeId);
   const selectSourceLine = useStore((s) => s.selectSourceLine);
-  const closeSource = useStore((s) => s.closeSource);
   const reduced = useReducedMotion();
   const bodyRef = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState(1);
   const [flash, setFlash] = useState(false);
-  const resize = useResizableWidth();
 
-  const file = snap?.files.find((f) => f.path === source?.path);
+  const file = snap?.files.find((f) => f.path === source.path);
   const lines = useMemo(() => {
     if (!file) return [];
     const all = file.content.replace(/\r\n/g, '\n').split('\n');
@@ -368,7 +338,6 @@ function SourcePane() {
   const toks = useMemo(() => (lines.length <= HIGHLIGHT_LIMIT ? lexLines(lines) : null), [lines]);
 
   useEffect(() => {
-    if (!source) return;
     setCursor(source.cursorLine);
     scrollToLine(bodyRef.current, source.range?.startLine ?? source.cursorLine, 'center', !reduced);
     if (source.range && !reduced) {
@@ -376,23 +345,23 @@ function SourcePane() {
       const t = setTimeout(() => setFlash(false), 700);
       return () => clearTimeout(t);
     }
-  }, [source?.token, source?.path, reduced]);
+  }, [source.token, source.path, reduced]);
 
   const diagLines = useMemo(() => {
     const out = new Map<number, 'error' | 'warning'>();
-    if (!idx || !source) return out;
+    if (!idx) return out;
     for (const d of idx.snap.diagnostics) {
       if (d.coverageLimit || d.span?.path !== source.path) continue;
       for (let l = d.span.startLine; l <= d.span.endLine; l++) if (out.get(l) !== 'error') out.set(l, d.severity);
     }
     return out;
-  }, [idx, source]);
+  }, [idx, source.path]);
 
-  if (!source || !idx) return null;
-  const r = source.range;
+  if (!idx) return null;
+  // A range that is (nearly) the whole file, such as a module, is context rather than a selection: no wash.
+  const r = source.range && source.range.endLine - source.range.startLine + 1 < Math.max(2, lines.length * 0.9) ? source.range : null;
   const inRange = (n: number) => !!r && n >= r.startLine && n <= r.endLine;
-  const sel = selection ? idx.byId.get(selection) : null;
-  const stmt = sel?.kind === 'statement' && sel.span?.path === source.path ? sel.id : null;
+  const stmt = statement && statement.span?.path === source.path ? statement : null;
   // The selection is red or amber only when it is itself a finding: an issue, or a short range a finding sits on.
   let tone: 'info' | 'error' | 'warning' = 'info';
   if (r && (source.origin === 'issue' || r.endLine - r.startLine <= 2)) {
@@ -448,20 +417,7 @@ function SourcePane() {
   };
 
   return (
-    <motion.aside className="cg-source cg-insp" aria-label="Source code" data-testid="source-pane" style={{ ['--src-w' as string]: `${resize.width}px` }} {...drawerPresence}>
-      <div
-        className="cg-insp__resize"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize source panel"
-        aria-valuemin={WIDTH.min}
-        aria-valuemax={WIDTH.max}
-        aria-valuenow={resize.width}
-        tabIndex={0}
-        onPointerDown={resize.onPointerDown}
-        onKeyDown={resize.onKeyDown}
-        title="Drag to resize"
-      />
+    <section className="cg-insp__src" aria-label="Source code" data-testid="source-pane">
       <header className="cg-source__head">
         <div className="cg-source__title">
           <FileCode2 size={14} className="cg-insp__fileicon" aria-hidden="true" />
@@ -474,16 +430,16 @@ function SourcePane() {
             {(r || file) && <span className="cg-insp__badge">{r ? badgeText(r) : `${lines.length} lines`}</span>}
           </span>
         </div>
-        <button type="button" className="cg-icon-btn" aria-label="Close source" onClick={closeSource} data-testid="close-source">
+        <button type="button" className="cg-icon-btn" aria-label="Close source" onClick={onClose} data-testid="close-source">
           <X size={15} />
         </button>
       </header>
       {stmt && (
         <>
-          <motion.div key={stmt} className="cg-insp__body cg-scroll-fade" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.14, ease: 'easeOut' }}>
-            <StatementInspector stmtId={stmt} />
+          <motion.div key={stmt.id} className="cg-insp__body cg-scroll-fade" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.14, ease: 'easeOut' }}>
+            <StatementInspector stmtId={stmt.id} view={view} />
           </motion.div>
-          <InspectorActions stmtId={stmt} />
+          <StatementActions statement={stmt} view={view} sourceOpen />
         </>
       )}
       {!file ? (
@@ -552,6 +508,6 @@ function SourcePane() {
           <kbd className="cg-key">Enter</kbd> selects it · <kbd className="cg-key">Esc</kbd> returns to the graph
         </span>
       </footer>
-    </motion.aside>
+    </section>
   );
 }

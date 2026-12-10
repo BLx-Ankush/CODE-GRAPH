@@ -100,6 +100,13 @@ export function WorkspaceLayout({ header, sidebar, canvas, source, terminal, act
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Ctrl+` opens or closes the bottom pane, as in an editor.
+      if (e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'Backquote' || e.key === '`')) {
+        e.preventDefault();
+        const s = useStore.getState();
+        s.setTerminal({ terminalOpen: !s.terminalOpen });
+        return;
+      }
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
       if (t?.closest('input, textarea, select, [role="dialog"]')) return;

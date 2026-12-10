@@ -13,6 +13,7 @@ import type { Check, Diagnostic } from '@/api/types';
 import { evidenceSource, labelOf, spanText } from '@/graph/model';
 import { LayoutGroup } from 'motion/react';
 import { SegPill, useAutoScroll } from '@/components/motion';
+import { resolveTerminal } from '@/state/focusPolicy';
 import { cls } from '@/lib/motion';
 import { useActiveBuild, useStore, type TerminalTab } from '@/state/store';
 import { StatusDot, roveKeys } from './ui';
@@ -357,7 +358,7 @@ export function TerminalPanel() {
     const checks = [...(snap?.checks ?? []), ...(b?.preview?.checks ?? [])];
     const ds = snap?.diagnostics ?? [];
     const notes = ds.filter((d) => d.coverageLimit).length;
-    return { issues: ds.length - notes, errors: ds.filter((d) => !d.coverageLimit && d.severity === 'error').length, notes, failed: checks.filter((c) => c.status === 'failed').length, tests: checks.length };
+    return { issues: ds.length - notes, errors: ds.filter((d) => !d.coverageLimit && d.severity === 'error').length, notes, failed: checks.filter((c) => c.status === 'failed').length, passed: checks.filter((c) => c.status === 'passed').length, tests: checks.length };
   }, [snap, b]);
   const tabs: { id: TerminalTab; label: string; badge?: string; tone?: string; extra?: string; title?: string }[] = [
     { id: 'terminal', label: 'Terminal' },
@@ -370,11 +371,19 @@ export function TerminalPanel() {
       extra: counts.notes ? `+${counts.notes}` : undefined,
       title: `${counts.issues} error${counts.issues === 1 ? '' : 's'} and warnings${counts.notes ? `, ${plural(counts.notes, 'coverage note')}` : ''}`,
     },
-    { id: 'tests', label: 'Tests', badge: counts.failed ? `${counts.failed} failed` : String(counts.tests), tone: counts.failed ? 'danger' : undefined },
+    { id: 'tests', label: 'Tests', badge: counts.failed ? `${counts.failed} failed` : counts.tests ? `${counts.passed}/${counts.tests}` : '0', tone: counts.failed ? 'danger' : undefined, title: `${counts.passed} of ${counts.tests} checks passed` },
   ];
+  const mode = resolveTerminal(open, counts.issues);
+  const build = snap?.buildStatus;
   return (
-    <section className={cls('cg-term', !open && 'is-collapsed')} aria-label="Terminal and output" data-testid="terminal">
+    <section className={cls('cg-term', !open && 'is-collapsed', mode.mode === 'bar' && 'is-bar')} aria-label="Terminal and output" data-testid="terminal" data-mode={mode.mode}>
       <header className="cg-term__bar">
+        {mode.mode === 'bar' && build && (
+          <span className={cls('cg-statusbar__build', build === 'failed' ? 'is-danger' : build === 'partial' ? 'is-warning' : 'is-ok')} data-testid="status-build">
+            <StatusDot tone={build === 'failed' ? 'danger' : build === 'partial' ? 'warning' : 'success'} />
+            {build === 'failed' ? 'Build failed' : build === 'partial' ? 'Build partial' : 'Build passed'}
+          </span>
+        )}
         <LayoutGroup id="terminal-tabs">
           <div role="tablist" aria-label="Output panels" className="cg-term__tabs has-pill">
             {tabs.map((t) => (
@@ -390,7 +399,7 @@ export function TerminalPanel() {
               >
                 <SegPill group="terminal-tabs" active={tab === t.id} />
                 {t.label}
-                {t.badge && <span className={cls('cg-term__badge', t.tone && `tone-${t.tone}`)}>{t.badge}</span>}
+                {t.badge && <span className={cls('cg-term__badge', t.tone && `tone-${t.tone}`, t.id === 'problems' && mode.pulse && 'is-pulse')}>{t.badge}</span>}
                 {t.extra && (
                   <span className="cg-term__badge is-muted" aria-label={`${t.extra.slice(1)} coverage notes`}>
                     {t.extra}
@@ -411,7 +420,7 @@ export function TerminalPanel() {
               <Eraser size={14} />
             </button>
           )}
-          <button type="button" className="cg-icon-btn" title={open ? 'Collapse' : 'Expand'} aria-label={open ? 'Collapse panel' : 'Expand panel'} onClick={() => setTerminal({ terminalOpen: !open })} data-testid="toggle-terminal">
+          <button type="button" className="cg-icon-btn" title={open ? 'Collapse (Ctrl+)' : 'Expand (Ctrl+)'} aria-label={open ? 'Collapse panel' : 'Expand panel'} aria-expanded={open} onClick={() => setTerminal({ terminalOpen: !open })} data-testid="toggle-terminal">
             {open ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
           </button>
         </div>

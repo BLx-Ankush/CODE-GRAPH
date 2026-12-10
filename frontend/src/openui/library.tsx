@@ -28,7 +28,7 @@ const Entry = leaf('EntryScreen', 'Entry: open a TypeScript project or the Shop 
 const Header = leaf('ProjectHeader', 'Compact header: file-structure toggle, project, revision, build and data-source status, Run analysis, project actions.', () => <ProjectHeader />);
 const Sidebar = leaf('FileStructureSidebar', 'Collapsible project file tree with search, problem and change markers; selecting a file selects its module.', () => <FileStructureSidebar />);
 const Canvas = leaf('ArchitectureCanvas', 'Architectural flow canvas: application, feature, module, function and statement levels with question-mark conflict indicators.', () => <ArchitectureCanvas />);
-const Source = leaf('SourceCodeViewer', 'Focused read-only source viewer with the statement inspector.', () => <SourceCodeViewer />);
+const Source = leaf('SourceCodeViewer', 'Inspector dock: mounts the feature summary, module focus, conflict triage or IDE source viewer the current focus needs, or nothing.', () => <SourceCodeViewer />);
 const Terminal = leaf('TerminalPanel', 'Terminal, Output, Problems and Tests from real requests, compiler output and check results.', () => <TerminalPanel />);
 const Activity = leaf('BuildActivityPanel', 'Live build activity timeline of observed Builder events, options, prediction and review actions.', () => <BuildActivityPanel />);
 const Chat = leaf('AIChatPanel', 'Context-aware AI chat: Explorer and Builder, interaction mode, prompt context and thread.', () => <AIChatPanel />);

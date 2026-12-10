@@ -12,6 +12,7 @@ import type { BuilderOption, Diagnostic, Preview, Snapshot, Span } from '@/api/t
 import { computeConflicts, type ConflictInfo } from '@/graph/conflicts';
 import { folderFor, scopeKey, type EdgeMode, type Scope } from '@/graph/layout';
 import { forgetLayout, useLayout } from './positions';
+import type { FocusScope } from './focusPolicy';
 import { buildIndex, featureOf, functionOf, labelOf, moduleForPath, moduleOf, narrowestNodeAt, spanText, type GraphIndex } from '@/graph/model';
 import { classifyPrompt, GOALS, hostCandidates, promptSignals, topicOf, wantsRepair, type Topic } from './prompt';
 
@@ -123,6 +124,10 @@ interface State {
   legendFocus: LegendFocus | null;
   impact: { nodeId: string; diagnosticIds: string[] } | null;
   conflictTarget: string | null;
+  /** Canvas spotlight: everything, or the selection's 1-hop neighborhood. */
+  focusScope: FocusScope;
+  /** Selection (node id, or '' for none) whose inspector dock the user closed. */
+  dockDismissed: string | null;
   interaction: InteractionMode;
   chatIntent: ChatIntent;
   contextOverride: string | null | undefined;
@@ -213,6 +218,9 @@ interface Actions {
   stopRequest(lineId: number): void;
   setSizes(patch: Partial<State['sizes']>): void;
   setAiOpen(open: boolean): void;
+  setFocusScope(scope: FocusScope): void;
+  /** Closes (true) or reopens (false) the inspector dock for the current selection. */
+  dismissDock(on: boolean): void;
   requestCamera(kind: Camera['kind'], nodeId?: string): void;
   traceLearningPath(on: boolean): void;
 }
@@ -571,6 +579,8 @@ export const useStore = create<Store>()((set, get) => {
     legendFocus: null,
     impact: null,
     conflictTarget: null,
+    focusScope: 'all',
+    dockDismissed: null,
     interaction: 'auto',
     chatIntent: 'explore',
     contextOverride: undefined,
@@ -589,7 +599,8 @@ export const useStore = create<Store>()((set, get) => {
     announce: '',
     camera: { token: 0, kind: 'fit' },
     sidebarOpen: false,
-    terminalOpen: true,
+    // The bottom pane starts as a slim status bar; tabs, Ctrl+` and actions that need it open it.
+    terminalOpen: false,
     terminalTab: 'terminal',
     terminal: [],
     sizes: loadSizes(),
@@ -762,7 +773,7 @@ export const useStore = create<Store>()((set, get) => {
       const n = idx?.byId.get(nodeId);
       if (!idx || !n) return;
       const issue = n.kind === 'statement' ? idx.snap.diagnostics.find((d) => d.nodeId === nodeId) : undefined;
-      set({ selection: { nodeId, issueId: issue?.id ?? null }, contextOverride: undefined, announce: `Selected ${n.kind} ${n.label}` });
+      set({ selection: { nodeId, issueId: issue?.id ?? null }, contextOverride: undefined, dockDismissed: null, announce: `Selected ${n.kind} ${n.label}` });
       if ((opts?.openSource || n.kind === 'statement') && n.span) get().openSpan(issue?.span ?? n.span, issue ? 'issue' : 'node');
     },
 
@@ -1284,6 +1295,14 @@ export const useStore = create<Store>()((set, get) => {
 
     setAiOpen(open) {
       set({ aiOpen: open });
+    },
+
+    setFocusScope(scope) {
+      set({ focusScope: scope, announce: scope === 'all' ? 'Focus: all components' : 'Focus: the selection and its direct dependencies' });
+    },
+
+    dismissDock(on) {
+      set({ dockDismissed: on ? (get().selection.nodeId ?? '') : null });
     },
 
     requestCamera(kind, nodeId) {
