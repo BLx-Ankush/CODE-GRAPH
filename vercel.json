@@ -7,7 +7,7 @@
       "entrypoint": "server.ts",
       "functions": {
         "server.ts": {
-          "includeFiles": "{backend/,}{sample/**,src/checks/reporter.mjs,node_modules/typescript/lib/lib.*.d.ts}"
+          "includeFiles": "{backend/,}{sample/**,src/checks/reporter.mjs,node_modules/typescript/lib/lib.*.d.ts,node_modules/web-tree-sitter/tree-sitter.wasm,node_modules/tree-sitter-*/tree-sitter-*.wasm}"
         }
       }
     },

@@ -44,6 +44,8 @@ export interface NodeDetail {
   exported?: boolean;
   signature?: string;
   description?: string;
+  /** Where `description` comes from; absent means codegraph.json. */
+  descriptionSource?: 'manifest' | 'docstring' | 'comment';
   contentHash?: string;
   path?: string;
   /** Source language of a module and everything inside it. */

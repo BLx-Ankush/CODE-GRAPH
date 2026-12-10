@@ -38,6 +38,7 @@ export interface CgNodeData extends Record<string, unknown> {
   change?: ChangeKind;
   changeNotes: string[];
   external?: 'caller' | 'callee';
+  resourceType?: string;
   externalOf?: string;
   hiddenCount?: number;
   manual?: boolean;
@@ -269,6 +270,12 @@ function disclose<T extends { id: string; rank: number; label: string }>(all: T[
   return { shown, hidden: all.length - shown.length };
 }
 
+/** A module card, or a resource card (no source path or functions to drill into: its type and what it is). */
+const moduleExtra = (m: GraphNode, fns: number): Partial<CgNodeData> =>
+  m.kind === 'resource'
+    ? { meta: m.detail?.description ?? m.detail?.resourceType, resourceType: m.detail?.resourceType ?? 'service' }
+    : { meta: shortPath(pathOf(m)), childCount: fns, childNoun: 'function', drill: fns ? { kind: 'node' } : undefined };
+
 function buildApplication(input: LevelInput, r: Resolver, d: Draft) {
   const { idx } = input;
   d.kind = 'tree';
@@ -287,7 +294,7 @@ function buildApplication(input: LevelInput, r: Resolver, d: Draft) {
   }
   for (const m of loose) {
     const fns = (idx.children.get(m.id) ?? []).filter((c) => c.kind === 'function').length;
-    d.items.set(m.id, { id: m.id, ...SIZE.module, rank: rankOf(input.conflicts.get(m.id), 0), data: nodeData(input, m.id, 'module', { meta: shortPath(pathOf(m)), childCount: fns, childNoun: 'function', drill: fns ? { kind: 'node' } : undefined }) });
+    d.items.set(m.id, { id: m.id, ...SIZE.module, rank: rankOf(input.conflicts.get(m.id), 0), data: nodeData(input, m.id, 'module', moduleExtra(m, fns)) });
     addEdge(d, 'app', m.id, 'contains', '', null);
   }
   const rep = (id: string) => {
@@ -390,7 +397,7 @@ function buildFeature(input: LevelInput, r: Resolver, d: Draft, featureId: strin
     } else {
       const m = idx.byId.get(c.id)!;
       const fns = (idx.children.get(m.id) ?? []).filter((x) => x.kind === 'function').length;
-      d.items.set(c.id, { id: c.id, ...SIZE.module, rank: c.rank, frame: d.frame.id, data: nodeData(input, c.id, 'module', { meta: shortPath(pathOf(m)), childCount: fns, childNoun: 'function', drill: fns ? { kind: 'node' } : undefined }) });
+      d.items.set(c.id, { id: c.id, ...SIZE.module, rank: c.rank, frame: d.frame.id, data: nodeData(input, c.id, 'module', moduleExtra(m, fns)) });
     }
   }
   for (const c of overlayMods) {

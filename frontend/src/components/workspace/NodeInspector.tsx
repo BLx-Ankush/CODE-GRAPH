@@ -45,7 +45,7 @@ function InterfaceAndDeps({ id }: { id: string }) {
           <h4 className="cg-insp__label">{f.signature ? 'Signature' : 'Public interface'}</h4>
           {f.signature ? (
             <pre className="cg-contract__sig is-block">
-              <CodeLine text={f.signature} />
+              <CodeLine text={f.signature} path={f.n.span?.path} />
             </pre>
           ) : (
             <ul className="cg-iface">
@@ -53,7 +53,7 @@ function InterfaceAndDeps({ id }: { id: string }) {
                 <li key={fn.id}>
                   <button type="button" className="cg-iface__row" onClick={() => useStore.getState().goTo(fn.id)} title={`Open ${fn.label}`} {...peekHandlers(fn.id)}>
                     <code>
-                      <CodeLine text={fn.detail?.signature ?? `${fn.label}()`} />
+                      <CodeLine text={fn.detail?.signature ?? `${fn.label}()`} path={fn.span?.path} />
                     </code>
                   </button>
                 </li>

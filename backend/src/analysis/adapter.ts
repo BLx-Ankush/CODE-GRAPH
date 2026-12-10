@@ -45,5 +45,5 @@ export interface AdapterOutput {
 export interface LanguageAdapter {
   name: string;
   languages: LanguageId[];
-  analyze(input: AdapterInput): AdapterOutput;
+  analyze(input: AdapterInput): AdapterOutput | Promise<AdapterOutput>;
 }

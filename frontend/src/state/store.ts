@@ -278,7 +278,7 @@ function levelFor(idx: GraphIndex, nodeId: string): Scope {
   if (!n || n.kind === 'application') return { level: 'application' };
   if (n.kind === 'feature') return { level: 'application' };
   const mod = moduleOf(idx, nodeId);
-  if (n.kind === 'module') {
+  if (n.kind === 'module' || n.kind === 'resource') {
     const group = folderFor(idx, nodeId);
     if (group) return { level: 'feature', featureId: group.featureId, folder: group.folder };
     const f = featureOf(idx, nodeId);

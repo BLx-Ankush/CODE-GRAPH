@@ -28,7 +28,8 @@ export function buildIndex(snap: Snapshot): GraphIndex {
     byId,
     children,
     features: snap.nodes.filter((n) => n.kind === 'feature'),
-    modules: snap.nodes.filter((n) => n.kind === 'module'),
+    // Resources (tables, packages, queues…) are module-level units of the external group.
+    modules: snap.nodes.filter((n) => n.kind === 'module' || n.kind === 'resource'),
     diagById: new Map(snap.diagnostics.map((d) => [d.id, d])),
   };
 }
@@ -44,7 +45,7 @@ export function ancestorOfKind(idx: GraphIndex, id: string, kind: GraphNode['kin
   return null;
 }
 
-export const moduleOf = (idx: GraphIndex, id: string) => ancestorOfKind(idx, id, 'module');
+export const moduleOf = (idx: GraphIndex, id: string) => (idx.byId.get(id)?.kind === 'resource' ? id : ancestorOfKind(idx, id, 'module'));
 export const functionOf = (idx: GraphIndex, id: string) => ancestorOfKind(idx, id, 'function');
 
 export function descendants(idx: GraphIndex, id: string, kind?: GraphNode['kind']): GraphNode[] {

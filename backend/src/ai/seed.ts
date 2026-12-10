@@ -28,7 +28,7 @@ export async function seedShopRecordings() {
   const fpHealthy = fingerprint(files);
   const brokenFiles = files.map((f) => (f.path === 'src/auth/auth.ts' ? { ...f, content: breakAuth(f.content) } : f));
   const fpBroken = fingerprint(brokenFiles);
-  const issue = analyzeProject({ displayName: 'Shop', files: brokenFiles }).diagnostics.find((d) => d.rule === 'unresolved-reference');
+  const issue = (await analyzeProject({ displayName: 'Shop', files: brokenFiles })).diagnostics.find((d) => d.rule === 'unresolved-reference');
   const at = nowIso();
   const add = (op: string, fp: string, target: string, request: string, response: unknown) => seedRecording({ op, fingerprint: fp, target, request, response, recordedAt: at });
 

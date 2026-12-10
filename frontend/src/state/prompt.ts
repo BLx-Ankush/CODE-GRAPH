@@ -76,7 +76,8 @@ const HOST_HINT: Record<Topic, RegExp> = {
 
 /** Host module candidates: the context module first, then modules whose name or path matches the topic. */
 export function hostCandidates(idx: GraphIndex, topic: Topic, contextModule: string | null): string[] {
-  const matches = idx.modules.filter((m) => HOST_HINT[topic].test(`${m.label} ${m.detail?.path ?? ''}`)).map((m) => m.id);
-  const ordered = [...(contextModule ? [contextModule] : []), ...matches, ...idx.modules.map((m) => m.id)];
+  const code = idx.modules.filter((m) => m.kind === 'module');
+  const matches = code.filter((m) => HOST_HINT[topic].test(`${m.label} ${m.detail?.path ?? ''}`)).map((m) => m.id);
+  const ordered = [...(contextModule ? [contextModule] : []), ...matches, ...code.map((m) => m.id)];
   return [...new Set(ordered)].slice(0, 5);
 }

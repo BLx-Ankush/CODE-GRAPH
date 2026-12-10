@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import type { SourceFile } from '../types.js';
 import { languageOf, LANGUAGES } from '../analysis/languages.js';
 import { isAnalyzablePath, isAnalyzed } from '../analysis/registry.js';
+import { notebookToPython } from '../analysis/python/notebook.js';
 
 const EXCLUDED_DIRS = new Set(['node_modules', 'dist', 'build', 'out', '.git', '.svn', '.hg', 'coverage', 'brain', '.next', '.turbo', '.cache', '__checks__', '.vscode', '.idea', '.wrangler', '.vercel', '.netlify', '.svelte-kit', 'target', '__pycache__', '.venv', 'venv', '.tox', '.mypy_cache', '.pytest_cache', '.gradle']);
 /** Static or vendored script folders: copied as-is by bundlers, not part of the module graph. */
@@ -13,7 +14,7 @@ const ACCEPTED = /\.(ts|tsx|mts|cts)$/i;
 /** JavaScript sources are mapped (modules, functions, imports, calls) but only type-checked when the project opts in. */
 const SCRIPT = /\.(js|jsx|mjs|cjs)$/i;
 const MAX_SCRIPT_BYTES = 512 * 1024;
-const CONFIG = /(^|\/)(tsconfig[^/]*\.json|package\.json|codegraph\.json)$/i;
+const CONFIG = /(^|\/)(tsconfig[^/]*\.json|package\.json|codegraph\.json|requirements[^/]*\.txt|pyproject\.toml)$/i;
 const mib = (b: number) => `${Math.round(b / 1048576)} MiB`;
 
 export function normalizePath(raw: string): string {
@@ -70,6 +71,14 @@ export function filterInput(input: { path: string; content: string }[], stripRoo
     if (SCRIPT.test(e.path) && Buffer.byteLength(e.content, 'utf8') > MAX_SCRIPT_BYTES) {
       skipped.push({ path: e.path, reason: 'excluded' });
       continue;
+    }
+    if (/\.ipynb$/i.test(e.path)) {
+      const script = notebookToPython(e.content);
+      if (script === null) {
+        skipped.push({ path: e.path, reason: 'unsupported' });
+        continue;
+      }
+      e.content = script;
     }
     bytes += Buffer.byteLength(e.content, 'utf8');
     files.push(e);

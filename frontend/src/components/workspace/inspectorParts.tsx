@@ -9,6 +9,7 @@ import type { Sourced } from '@/graph/explain';
 import { healthText } from '@/graph/model';
 import { cls } from '@/lib/motion';
 import { lexLine, type Tok } from '@/lib/syntax';
+import { languageOfPath } from '@/graph/languages';
 import { useStore } from '@/state/store';
 import { CodePills } from './ConflictDetailsPopover';
 
@@ -21,7 +22,7 @@ export function Code({ toks }: { toks: Tok[] }) {
   );
 }
 
-export const CodeLine = ({ text }: { text: string }) => <Code toks={lexLine(text).toks} />;
+export const CodeLine = ({ text, path }: { text: string; path?: string | null }) => <Code toks={lexLine(text, undefined, path ? languageOfPath(path) : null).toks} />;
 
 /** A test id only while the element is present, so an element animating out never duplicates one. */
 export function usePresentId(id: string): string | undefined {

@@ -21,7 +21,7 @@ export const LANGUAGES: Record<LanguageId, Info> = {
   typescript: { name: 'TypeScript', extensions: ['.ts', '.tsx', '.mts', '.cts'], terms: T('Module', 'Function') },
   javascript: { name: 'JavaScript', extensions: ['.js', '.jsx', '.mjs', '.cjs'], terms: T('Module', 'Function') },
   java: { name: 'Java', extensions: ['.java'], terms: T('Class', 'Method') },
-  python: { name: 'Python', extensions: ['.py', '.pyw'], terms: T('Module', 'Function') },
+  python: { name: 'Python', extensions: ['.py', '.pyw', '.ipynb'], terms: T('Module', 'Function') },
   cobol: { name: 'COBOL', extensions: ['.cbl', '.cob', '.cobol', '.cpy', '.cpb', '.copy'], terms: T('Program', 'Paragraph') },
   jcl: { name: 'JCL', extensions: ['.jcl', '.prc', '.proc'], terms: T('Job', 'Step') },
   bms: { name: 'CICS BMS', extensions: ['.bms'], terms: T('Mapset', 'Map', 'Field') },

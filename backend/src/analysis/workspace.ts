@@ -7,6 +7,7 @@ import type { AdapterOutput, CompileResult, Manifest } from './adapter.js';
 import { analyzeTypeScript, TS_VERSION, type PackageMount, type TypeScriptAnalysis } from './analyze.js';
 import { FeatureGroups } from './groups.js';
 import { languageInfo, languageOf } from './languages.js';
+import { prepareParsers } from './treesitter.js';
 import { registeredAdapters, TS_LANGUAGES } from './registry.js';
 
 /** The group that holds databases, files, queues and other systems the code uses but does not contain. */
@@ -42,7 +43,7 @@ const isTsSource = (p: string) => {
   return !!l && TS_LANGUAGES.includes(l.id);
 };
 
-export function analyzeProject(input: { displayName: string; files: SourceFile[]; checkFiles?: SourceFile[]; packages?: PackageMount[] }): AnalysisResult {
+export async function analyzeProject(input: { displayName: string; files: SourceFile[]; checkFiles?: SourceFile[]; packages?: PackageMount[] }): Promise<AnalysisResult> {
   const files = new Map<string, string>();
   for (const f of input.files) files.set(f.path, f.content);
   const checkPaths = new Set((input.checkFiles ?? []).map((f) => f.path));
@@ -84,7 +85,8 @@ export function analyzeProject(input: { displayName: string; files: SourceFile[]
     const sources = langs.flatMap((l) => byLanguage.get(l) ?? []).sort((a, b) => (a.path < b.path ? -1 : 1));
     if (!sources.length) continue;
     try {
-      outputs.push({ name: adapter.name, languages: langs, out: adapter.analyze({ files, sources, manifest, groups }) });
+      await prepareParsers();
+      outputs.push({ name: adapter.name, languages: langs, out: await adapter.analyze({ files, sources, manifest, groups }) });
     } catch (e: any) {
       // One analyzer failing must not take the rest of the map with it.
       reasons.push(`The ${adapter.name} failed on ${sources.length} file(s) and they are not mapped: ${String(e?.message ?? e).slice(0, 200)}`);

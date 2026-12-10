@@ -17,7 +17,7 @@ export interface Evaluation {
 /** `packages`: installed npm packages per package directory (project/deps.ts); empty analyzes without them. */
 export async function evaluate(displayName: string, files: SourceFile[], suite: CheckFile[], workDir: string, packages: PackageMount[] = []): Promise<Evaluation> {
   const checkFiles: CheckFile[] = suite.length ? [...suite, { path: CHECK_ENV_PATH, content: CHECK_ENV, origin: 'sample-suite' }] : [];
-  const analysis = analyzeProject({ displayName, files, checkFiles, packages });
+  const analysis = await analyzeProject({ displayName, files, checkFiles, packages });
   const behavior = await runBehaviorChecks({ files, checkFiles, analysis, workDir, packages });
   // One compile check per analyzer. TypeScript keeps the id `check:compile`; a language without a compiler in
   // CodeGraph gets a skipped check that says so, instead of looking verified.

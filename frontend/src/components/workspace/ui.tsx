@@ -45,7 +45,7 @@ export function ConflictIndicator({ conflict, onOpen, size = 'md', testId }: { c
         onOpen?.();
       }}
       onDoubleClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.key !== 'Escape' && e.stopPropagation()}
     >
       ?{count > 1 && <span className="cg-q__n">{count}</span>}
     </button>

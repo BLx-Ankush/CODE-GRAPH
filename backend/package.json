@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.6" },
+  "engines": {
+    "node": ">=22.6"
+  },
   "scripts": {
     "demo": "tsx src/main.ts",
     "dev": "tsx watch src/main.ts",
@@ -11,6 +13,8 @@
     "verify:demo": "tsx scripts/verify-demo.ts",
     "verify:settings": "tsx scripts/verify-settings.ts",
     "verify:languages": "tsx scripts/verify-languages.ts",
+    "verify:python": "tsx scripts/verify-python.ts",
+    "analyze:folder": "tsx scripts/analyze-folder.ts",
     "live:smoke": "tsx scripts/live-smoke.ts",
     "examples": "tsx scripts/export-examples.ts"
   },
@@ -18,7 +22,10 @@
     "@fastify/cors": "11.2.0",
     "diff": "8.0.3",
     "fastify": "5.8.5",
+    "tree-sitter-java": "0.23.5",
+    "tree-sitter-python": "0.25.0",
     "typescript": "6.0.3",
+    "web-tree-sitter": "0.25.10",
     "zod": "4.3.6"
   },
   "devDependencies": {

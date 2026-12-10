@@ -20,6 +20,7 @@ import { explainNode } from '@/graph/explain';
 import { functionOf, labelOf, moduleOf, narrowestNodeAt, qualifiedLabel, spanText, statementDependencies } from '@/graph/model';
 import { cls, useReducedMotion } from '@/lib/motion';
 import { lexLine, lexLines, sliceToks } from '@/lib/syntax';
+import { languageOfPath } from '@/graph/languages';
 import { useStore, type SourceView as Source } from '@/state/store';
 import { useFocusPlan, type FocusView } from '@/state/useFocusPlan';
 import { ActionButtons } from './ActionBar';
@@ -160,7 +161,7 @@ function StatementInspector({ stmtId, view }: { stmtId: string; view: FocusView 
         )}
       </header>
       <pre className="cg-insp__code">
-        <Code toks={lexLine(n.label).toks} />
+        <Code toks={lexLine(n.label, undefined, languageOfPath(n.span.path)).toks} />
       </pre>
       <p className="cg-insp__loc" data-testid="statement-location">
         {n.span.path} · line {n.span.startLine}
@@ -335,7 +336,7 @@ function SourcePane({ source, statement, view, onClose }: { source: Source; stat
     if (all.length > 1 && all[all.length - 1] === '') all.pop();
     return all;
   }, [file]);
-  const toks = useMemo(() => (lines.length <= HIGHLIGHT_LIMIT ? lexLines(lines) : null), [lines]);
+  const toks = useMemo(() => (lines.length <= HIGHLIGHT_LIMIT ? lexLines(lines, languageOfPath(source.path)) : null), [lines, source.path]);
 
   useEffect(() => {
     setCursor(source.cursorLine);

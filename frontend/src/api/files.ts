@@ -5,12 +5,27 @@ import type { SourceFile } from './types';
 import { languageOfPath } from '@/graph/languages';
 
 export const SKIP = /(^|\/)(node_modules|dist|build|out|\.git|\.svn|\.hg|coverage|brain|\.next|\.turbo|\.cache|__checks__|\.vscode|\.idea|\.wrangler|\.vercel|\.netlify|\.svelte-kit|target|__pycache__|\.venv|venv|\.tox|\.mypy_cache|\.pytest_cache|\.gradle)\//;
-const PROJECT_FILES = /(^|\/)(tsconfig[^/]*|package|codegraph)\.json$/;
+const PROJECT_FILES = /(^|\/)((tsconfig[^/]*|package|codegraph)\.json|requirements[^/]*\.txt|pyproject\.toml)$/;
 const SECRET = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|pfx)|id_rsa.*|\.npmrc)$/i;
 /** JavaScript is kept unless it is minified, vendored or copied as a static asset. */
 const SCRIPT = /\.(js|jsx|mjs|cjs)$/i;
 const STATIC_SCRIPT = /(^|\/)(public|static|vendor)\/|\.min\.[cm]?js$/i;
 const MAX_SCRIPT_BYTES = 512 * 1024;
+
+/** Outputs and attachments (plots, images) are dropped before upload; only cells are analyzed. */
+function stripNotebookOutputs(content: string): string {
+  try {
+    const nb = JSON.parse(content);
+    if (!Array.isArray(nb.cells)) return content;
+    for (const c of nb.cells) {
+      delete c.outputs;
+      delete c.attachments;
+    }
+    return JSON.stringify(nb);
+  } catch {
+    return content;
+  }
+}
 
 export interface PickedFolder {
   rootName: string;
@@ -40,7 +55,8 @@ export async function readFolder(list: FileList | File[]): Promise<PickedFolder 
   for (const f of all) {
     const p = relativePathOf(f);
     if (!shouldKeep(p, f.size)) continue;
-    const content = await f.text();
+    const raw = await f.text();
+    const content = /\.ipynb$/i.test(p) ? stripNotebookOutputs(raw) : raw;
     bytes += content.length;
     files.push({ path: p, content });
   }

@@ -50,4 +50,37 @@ describe('syntax highlighter', () => {
     expect(sliceToks(toks, from, to)).toEqual([{ k: 'fn', t: 'verifySession' }]);
     expect(text(sliceToks(toks, 2, 9))).toBe('nst use');
   });
+  it('highlights Python: # comments, keywords, f-strings and triple-quoted docstrings across lines', () => {
+    const lines = ['def train(model: Net, steps=3):  # loop', '    """Runs', '    training."""', "    return f'{steps}' if model else None"];
+    const toks = lexLines(lines, 'python');
+    expect(kindOf(toks[0], 'def')).toBe('kw');
+    expect(kindOf(toks[0], 'train')).toBe('fn');
+    expect(kindOf(toks[0], '# loop')).toBe('com');
+    expect(toks[1].at(-1)).toEqual({ k: 'str', t: '"""Runs' });
+    expect(toks[2]).toEqual([{ k: 'str', t: '    training."""' }]);
+    expect(kindOf(toks[3], 'None')).toBe('lit');
+    expect(toks[3].some((t) => t.k === 'str' && t.t.includes("f'{steps}'"))).toBe(true);
+    expect(lines.map((l, i) => text(toks[i]) === l).every(Boolean)).toBe(true);
+  });
+
+  it('highlights COBOL fixed format: sequence area, indicator comments, hyphenated names, case-insensitive verbs', () => {
+    const lines = ['000100*THIS IS A COMMENT', '000200 PROCEDURE DIVISION.', '000300     PERFORM 1000-MAIN-PARA THRU 1000-EXIT', "000400     move 'X' to WS-FLAG. *> inline"];
+    const toks = lexLines(lines, 'cobol');
+    expect(toks[0]).toEqual([{ k: 'com', t: lines[0] }]);
+    expect(toks[1][0]).toEqual({ k: 'com', t: '000200' });
+    expect(kindOf(toks[1], 'PROCEDURE')).toBe('kw');
+    expect(toks[2].find((t) => t.t.includes('1000-MAIN-PARA'))?.k).toBe('plain');
+    expect(toks[2].some((t) => t.k === 'num')).toBe(false);
+    expect(kindOf(toks[3], 'move')).toBe('kw');
+    expect(kindOf(toks[3], '*> inline')).toBe('com');
+    expect(lines.map((l, i) => text(toks[i]) === l).every(Boolean)).toBe(true);
+  });
+
+  it('highlights JCL comments, statements and parameters', () => {
+    const toks = lexLines(['//* nightly', '//STEP01  EXEC PGM=CBACT01C', '//ACCTFILE DD DSN=AWS.ACCT.DATA,DISP=SHR'], 'jcl');
+    expect(toks[0]).toEqual([{ k: 'com', t: '//* nightly' }]);
+    expect(kindOf(toks[1], 'EXEC')).toBe('kw');
+    expect(kindOf(toks[1], 'PGM')).toBe('type');
+    expect(kindOf(toks[2], 'SHR')).toBe('lit');
+  });
 });

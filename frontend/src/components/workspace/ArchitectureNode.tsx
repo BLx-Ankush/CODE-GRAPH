@@ -10,7 +10,7 @@ import { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { motion } from 'motion/react';
 import { NODE_SPRING, PROPOSED_SPRING } from '@/components/motion';
-import { AppWindow, Braces, ChevronRight, FileCode2, Folder, FunctionSquare, Layers, Plus } from 'lucide-react';
+import { AppWindow, ArrowLeftRight, Braces, ChevronRight, Cpu, Database, File, FileCode2, FileSpreadsheet, Folder, FunctionSquare, Globe, KeyRound, Layers, MessagesSquare, Monitor, Package, Plus, Table2, Zap } from 'lucide-react';
 import type { CgNode } from '@/graph/layout';
 import { scopeKey } from '@/graph/layout';
 import { cls } from '@/lib/motion';
@@ -18,6 +18,10 @@ import { useStore } from '@/state/store';
 import { ConflictIndicator } from './ui';
 
 const ICON = { app: AppWindow, feature: Layers, folder: Folder, module: FileCode2, function: FunctionSquare, statement: Braces, more: Plus, frame: Layers };
+const RESOURCE_ICON: Record<string, typeof Package> = {
+  package: Package, database: Database, table: Table2, dataset: FileSpreadsheet, file: File, queue: MessagesSquare, topic: MessagesSquare, api: Globe, service: Globe,
+  program: Cpu, transaction: ArrowLeftRight, screen: Monitor, cache: Zap, 'auth-provider': KeyRound,
+};
 const CHANGE = { added: 'New', modified: 'Modified', removed: 'Removal', existing: 'Context' } as const;
 const VALIDATION = { passed: 'Checks passed', failed: 'Test failed', skipped: 'Checks skipped', unchecked: 'Unchecked' } as const;
 
@@ -54,7 +58,7 @@ export function drill(refId: string, data: CgNode['data']) {
 
 export const ArchitectureNode = memo(function ArchitectureNode({ data }: NodeProps<CgNode>) {
   const openConflict = useStore((s) => s.openConflict);
-  const Icon = ICON[data.role];
+  const Icon = (data.resourceType && RESOURCE_ICON[data.resourceType]) || ICON[data.role];
   const c = data.conflict;
   if (data.role === 'more') {
     return (

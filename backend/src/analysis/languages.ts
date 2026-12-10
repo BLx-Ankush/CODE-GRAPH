@@ -18,7 +18,7 @@ export const LANGUAGES: LanguageInfo[] = [
   { id: 'typescript', name: 'TypeScript', extensions: ['.ts', '.tsx', '.mts', '.cts'], terms: { module: 'Module', function: 'Function', statement: 'Statement' } },
   { id: 'javascript', name: 'JavaScript', extensions: ['.js', '.jsx', '.mjs', '.cjs'], terms: { module: 'Module', function: 'Function', statement: 'Statement' } },
   { id: 'java', name: 'Java', extensions: ['.java'], terms: { module: 'Class', function: 'Method', statement: 'Statement' } },
-  { id: 'python', name: 'Python', extensions: ['.py', '.pyw'], terms: { module: 'Module', function: 'Function', statement: 'Statement' } },
+  { id: 'python', name: 'Python', extensions: ['.py', '.pyw', '.ipynb'], terms: { module: 'Module', function: 'Function', statement: 'Statement' } },
   { id: 'cobol', name: 'COBOL', extensions: ['.cbl', '.cob', '.cobol', '.cpy', '.cpb', '.copy'], terms: { module: 'Program', function: 'Paragraph', statement: 'Statement' } },
   { id: 'jcl', name: 'JCL', extensions: ['.jcl', '.prc', '.proc'], terms: { module: 'Job', function: 'Step', statement: 'Statement' } },
   { id: 'bms', name: 'CICS BMS', extensions: ['.bms'], terms: { module: 'Mapset', function: 'Map', statement: 'Field' } },
