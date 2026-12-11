@@ -2,8 +2,10 @@
 // the files of its languages into graph nodes below the feature level (modules, functions, statements and
 // the resources they use), the edges between them and the findings it can prove. It never invents a
 // feature or the application node: the workspace groups every language's modules into the same features.
-import type { BuildStatus, DataFlow, Diagnostic, FlowEdge, GraphEdge, GraphNode, LanguageId, SourceFile } from '../types.js';
+import type { BuildStatus, DataFlow, Diagnostic, FlowEdge, FrameworkUse, GraphEdge, GraphNode, LanguageId, SourceFile } from '../types.js';
 import type { FeatureGroups } from './groups.js';
+import type { LinkFact } from './frameworks/catalog.js';
+import type { ProjectConfig } from './frameworks/config.js';
 
 export interface Manifest {
   name?: string;
@@ -18,6 +20,8 @@ export interface AdapterInput {
   sources: SourceFile[];
   manifest: Manifest;
   groups: FeatureGroups;
+  /** Spring properties, compose services, Prisma models and MyBatis mappers, read before any analyzer runs. */
+  config: ProjectConfig;
 }
 
 export interface CompileResult {
@@ -40,6 +44,9 @@ export interface AdapterOutput {
   /** Reasons make coverage partial (something could not be analyzed); notes are informational. */
   reasons: string[];
   notes: string[];
+  /** HTTP calls and started programs, resolved against the whole project after every analyzer ran. */
+  links?: LinkFact[];
+  frameworks?: FrameworkUse[];
 }
 
 export interface LanguageAdapter {

@@ -16,6 +16,7 @@
     "verify:python": "tsx scripts/verify-python.ts",
     "verify:java": "tsx scripts/verify-java.ts",
     "verify:mainframe": "tsx scripts/verify-mainframe.ts",
+    "verify:frameworks": "tsx scripts/verify-frameworks.ts",
     "analyze:folder": "tsx scripts/analyze-folder.ts",
     "live:smoke": "tsx scripts/live-smoke.ts",
     "examples": "tsx scripts/export-examples.ts"
@@ -28,6 +29,7 @@
     "tree-sitter-python": "0.25.0",
     "typescript": "6.0.3",
     "web-tree-sitter": "0.25.10",
+    "yaml": "2.9.1",
     "zod": "4.3.6"
   },
   "devDependencies": {

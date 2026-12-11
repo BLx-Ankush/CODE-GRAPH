@@ -326,7 +326,9 @@ await step('Imports, packages and inheritance come from the source only', async 
   ])
     assert.ok(imports.has(k), `import ${k}`);
   assert.ok(![...imports].some((k) => String(k).includes('java/java')), 'the JDK is not an external package');
-  assert.deepEqual(s.nodes.filter((n: any) => n.kind === 'resource').map((n: any) => n.label).sort(), ['jakarta.persistence', 'org.springframework']);
+  assert.deepEqual(s.nodes.filter((n: any) => n.kind === 'resource' && n.detail?.resourceType === 'package').map((n: any) => n.label).sort(), ['jakarta.persistence', 'org.springframework']);
+  const maps = s.edges.filter((e: any) => e.kind === 'maps').map((e: any) => `${e.fromId}>${e.toId}|${e.confidence}|${e.rule}`);
+  assert.deepEqual(maps, [`${m('order/Order.java')}>res:table:ORDER|inferred|jpa-default-table-name`], 'an @Entity without @Table maps to its default table name, as an inference');
   const inh = s.edges.filter((e: any) => e.kind === 'inherits').map((e: any) => `${e.fromId}>${e.toId}|${e.rule}`).sort();
   assert.deepEqual(inh, [
     `${m('order/Order.java')}>${m('common/BaseEntity.java')}|java-extends`,

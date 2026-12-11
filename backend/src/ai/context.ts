@@ -25,10 +25,23 @@ export function buildContext(s: Snapshot, rec: RevisionRecord, opts: { nodeId: s
   const imp = s.files.map((f) => f.content).join('\n');
   out.push(`relative import style: ${/from '\.[^']*\.js'/.test(imp) ? "with .js extensions (e.g. './x.js')" : "extensionless (e.g. './x')"}`);
   out.push(`files: ${s.files.map((f) => f.path).join(', ')}`);
+  if (s.frameworks?.length) out.push(`frameworks and platforms recognized: ${s.frameworks.map((f) => `${f.name} (${f.category}${f.language ? `, ${f.language}` : ''})`).join(', ')}`);
+  out.push('edge confidence: exact = stated in the source or resolved by a compiler; inferred = matched by the named rule (a framework convention, a URL or name match). Say which one a claim rests on.');
   out.push('');
 
   out.push('## SELECTED NODE');
   out.push(ref(node));
+  const d0 = node.detail;
+  if (d0?.route || d0?.framework || d0?.role) out.push(`role: ${d0.role ?? node.kind}${d0.framework ? ` (${d0.framework})` : ''}${d0.route ? ` | route: ${d0.route}` : ''}`);
+  for (const r of d0?.security ?? []) out.push(`access rule: ${r.rule} (${r.source}${r.span ? ` @ ${r.span.path}:${r.span.startLine}` : ''}, ${r.confidence})`);
+  if (node.kind === 'resource') {
+    out.push(`resource: ${d0?.resourceType}${d0?.technology ? ` | technology: ${d0.technology}` : ''}${d0?.description ? ` | ${d0.description}` : ''}`);
+    out.push('## EVERY USE OF THIS RESOURCE (component -[kind, confidence, rule]-> resource @ evidence)');
+    for (const e of s.edges.filter((x) => x.toId === node.id || x.fromId === node.id).slice(0, 80)) {
+      out.push(`- ${lbl(e.fromId)} -[${e.kind}, ${e.confidence ?? 'exact'}, ${e.rule ?? '-'}]-> ${lbl(e.toId)}${e.span ? ` @ ${e.span.path}:${e.span.startLine}: ${lineAt(e.span.path, e.span.startLine)}` : ''}${e.via ? ` | ${e.via}` : ''}`);
+      for (const id of [e.fromId, e.toId]) if (byId.has(id)) citeable.add(id);
+    }
+  }
   out.push('');
 
   const modules = s.nodes.filter((n) => n.kind === 'module');
@@ -60,9 +73,19 @@ export function buildContext(s: Snapshot, rec: RevisionRecord, opts: { nodeId: s
     else if (node.span) out.push(numbered(src, Math.max(1, node.span.startLine - 25), node.span.endLine + 25));
     out.push('');
     out.push('## CALLS INTO THIS MODULE (caller -> callee @ call site)');
-    for (const e of inEdges) out.push(`- ${e.fromId} -> ${e.toId}${e.span ? ` @ ${e.span.path}:${e.span.startLine}: ${lineAt(e.span.path, e.span.startLine)}` : ''}`);
-    out.push('## CALLS AND IMPORTS OUT OF THIS MODULE');
-    for (const e of outEdges) out.push(`- [${e.kind}] ${e.fromId} -> ${e.toId}${e.span ? ` @ ${e.span.path}:${e.span.startLine}` : ''}`);
+    const how = (e: (typeof s.edges)[number]) => `${e.confidence && e.confidence !== 'exact' ? `, ${e.confidence}` : ''}${e.rule ? `, ${e.rule}` : ''}${e.via ? ` | ${e.via}` : ''}`;
+    for (const e of inEdges) out.push(`- [${e.kind}${how(e)}] ${e.fromId} -> ${e.toId}${e.span ? ` @ ${e.span.path}:${e.span.startLine}: ${lineAt(e.span.path, e.span.startLine)}` : ''}`);
+    out.push('## CALLS, IMPORTS AND DATA ACCESS OUT OF THIS MODULE');
+    for (const e of outEdges) {
+      const t = byId.get(e.toId);
+      out.push(`- [${e.kind}${how(e)}] ${e.fromId} -> ${e.toId}${t?.kind === 'resource' ? ` (${t.detail?.resourceType}${t.detail?.technology ? `, ${t.detail.technology}` : ''})` : ''}${e.span ? ` @ ${e.span.path}:${e.span.startLine}` : ''}`);
+      if (t?.kind === 'resource') citeable.add(t.id);
+    }
+    const roles = s.nodes.filter((n) => fnIds.has(n.id) && (n.detail?.route || n.detail?.security?.length || n.detail?.framework));
+    if (roles.length) {
+      out.push('## ROUTES, HANDLERS AND ACCESS RULES IN THIS MODULE');
+      for (const n of roles) out.push(`- ${n.id}: ${n.detail?.role ?? n.kind}${n.detail?.framework ? ` (${n.detail.framework})` : ''}${n.detail?.route ? ` ${n.detail.route}` : ''}${n.detail?.security?.length ? ` | access: ${n.detail.security.map((r) => `${r.rule} [${r.source}, ${r.confidence}]`).join('; ')}` : ''}`);
+    }
     const flows = s.dataFlows.filter((d) => fnIds.has(d.fromId) || fnIds.has(d.toId));
     if (flows.length) {
       out.push('## DATA FLOW AT CALL SITES (argument -> parameter, result binding)');
@@ -85,6 +108,17 @@ export function buildContext(s: Snapshot, rec: RevisionRecord, opts: { nodeId: s
       for (const n of s.nodes) if (n.parentId === id && n.kind === 'function') citeable.add(n.id);
     }
     for (const n of s.nodes) if (n.kind === 'statement' && moduleOf(byId, n.id) === moduleId) citeable.add(n.id);
+  }
+
+  const scopeIds = moduleId ? new Set([moduleId, ...s.nodes.filter((n) => n.parentId === moduleId).map((n) => n.id)]) : null;
+  const links = (s.links ?? []).filter((l) => !scopeIds || scopeIds.has(l.fromId) || scopeIds.has(l.toId) || l.viaId === node.id || l.fromId === node.id || l.toId === node.id);
+  if (links.length) {
+    out.push('## CONNECTIONS ACROSS LANGUAGES AND SERVICES (from -> to, through, rule, evidence)');
+    for (const l of links.slice(0, 60)) {
+      out.push(`- [${l.kind}, ${l.confidence}, ${l.rule}] ${lbl(l.fromId)} (${l.fromLanguage ?? '?'}) -> ${lbl(l.toId)} (${l.toLanguage ?? '?'})${l.viaId ? ` through ${lbl(l.viaId)}` : ''} | ${l.evidence}${l.spans.length ? ` @ ${l.spans.map((x) => `${x.path}:${x.startLine}`).join(', ')}` : ''}`);
+      for (const id of [l.fromId, l.toId, l.viaId]) if (id && byId.has(id)) citeable.add(id);
+    }
+    out.push('');
   }
 
   const diags = s.diagnostics.filter((d) => !moduleId || d.moduleId === moduleId || d.id === opts.issueId || d.affectedNodeIds.includes(moduleId));

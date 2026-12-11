@@ -8,6 +8,7 @@ import { compileWithCPython } from './cpython.js';
 import { ModuleIndex, type ModTarget } from './modules.js';
 import { CELL_MARKER } from './notebook.js';
 import { BUILTINS, STDLIB } from './stdlib.js';
+import { PythonFrameworks } from './frameworks.js';
 
 const MODULE_GLOBALS = new Set(['__name__', '__file__', '__doc__', '__spec__', '__loader__', '__package__', '__builtins__', '__cached__', '__path__', '__annotations__', '__all__']);
 const DIST_TO_IMPORT: Record<string, string> = {
@@ -19,7 +20,7 @@ const DIST_TO_IMPORT: Record<string, string> = {
 
 type Rule = string;
 
-interface Mod {
+export interface Mod {
   path: string;
   id: string;
   source: string;
@@ -37,13 +38,13 @@ interface Mod {
   cells: { n: number; start: number; end: number }[];
 }
 
-interface Param {
+export interface Param {
   name: string;
   annotation: Node | null;
   kind: 'normal' | 'star' | 'kwstar';
 }
 
-interface Fn {
+export interface Fn {
   id: string;
   label: string;
   qual: string;
@@ -62,7 +63,7 @@ interface Fn {
   returns: Node | null;
 }
 
-interface Local {
+export interface Local {
   values: Node[];
   annotation: Node | null;
   fn?: Fn;
@@ -70,7 +71,7 @@ interface Local {
   imported?: Binding;
 }
 
-interface Cls {
+export interface Cls {
   name: string;
   qual: string;
   mod: Mod;
@@ -85,9 +86,9 @@ interface Cls {
   mro?: MroEntry[];
 }
 
-type MroEntry = { k: 'cls'; cls: Cls } | { k: 'ext'; dotted: string | null };
+export type MroEntry = { k: 'cls'; cls: Cls } | { k: 'ext'; dotted: string | null };
 
-type Binding =
+export type Binding =
   | { k: 'fn'; fn: Fn }
   | { k: 'cls'; cls: Cls }
   | { k: 'mod'; target: ModTarget }
@@ -95,7 +96,7 @@ type Binding =
   | { k: 'ext'; dotted: string }
   | { k: 'var'; values: Node[]; annotation: Node | null };
 
-type Value =
+export type Value =
   | { k: 'fn'; fn: Fn; bound: boolean; confidence: Confidence; rule: Rule }
   | { k: 'cls'; cls: Cls }
   | { k: 'inst'; cls: Cls; confidence: Confidence; rule: Rule }
@@ -112,7 +113,7 @@ interface ImportRec {
   star: boolean;
 }
 
-interface Ctx {
+export interface Ctx {
   fn: Fn;
   mod: Mod;
 }
@@ -121,8 +122,8 @@ const clip = (t: string, n = 80) => {
   const s = t.replace(/\s+/g, ' ').trim();
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
 };
-const spanOf = (p: string, n: Node): Span => ({ path: p, startLine: n.startPosition.row + 1, endLine: n.endPosition.row + 1, startColumn: n.startPosition.column + 1, endColumn: n.endPosition.column + 1 });
-const unwrap = (n: Node): Node => (n.type === 'decorated_definition' ? (field(n, 'definition') ?? n) : n);
+export const spanOf = (p: string, n: Node): Span => ({ path: p, startLine: n.startPosition.row + 1, endLine: n.endPosition.row + 1, startColumn: n.startPosition.column + 1, endColumn: n.endPosition.column + 1 });
+export const unwrap = (n: Node): Node => (n.type === 'decorated_definition' ? (field(n, 'definition') ?? n) : n);
 const isDef = (n: Node) => {
   const u = unwrap(n);
   return u.type === 'function_definition' || u.type === 'class_definition';
@@ -144,7 +145,7 @@ const identifiersIn = (n: Node | null, out: string[] = []): string[] => {
   return out;
 };
 
-class PythonAnalysis {
+export class PythonAnalysis {
   readonly mods = new Map<string, Mod>();
   readonly nodes: GraphNode[] = [];
   readonly edges: GraphEdge[] = [];
@@ -159,16 +160,26 @@ class PythonAnalysis {
   private readonly packages = new Map<string, string>();
   private readonly scoped = new Set<Fn>();
   readonly counts = { exact: 0, inferred: 0, external: 0, builtin: 0, dynamic: 0 };
-  private index!: ModuleIndex;
+  /** The project targets a Python newer than the tree-sitter grammar reads, so parse errors are not proof of a mistake. */
+  private targetNewer = false;
+  private unreadable = 0;
+  index!: ModuleIndex;
 
-  constructor(private readonly input: AdapterInput) {}
+  constructor(readonly input: AdapterInput) {}
 
   async run(): Promise<AdapterOutput> {
     const { sources, files } = this.input;
     const visible = sources.filter((f) => !isTestPath(f.path) && !/(^|\/)setup\.py$/.test(f.path));
     const hidden = sources.length - visible.length;
     this.index = new ModuleIndex(sources.map((f) => f.path).filter((p) => p.endsWith('.py') || p.endsWith('.pyw')), [...files.keys()]);
-    const compile = await compileWithCPython(visible.map((f) => ({ path: f.path, content: f.content })));
+    let compile = await compileWithCPython(visible.map((f) => ({ path: f.path, content: f.content })));
+    // An interpreter older than the project's target rejects syntax the project is allowed to use.
+    const need = requiredPython(files);
+    if (need && compile.ran && compile.version && olderThan(compile.version, need.min)) {
+      compile = { ran: false, version: compile.version, errors: [], reason: `the CPython on PATH is ${compile.version}, older than the project's requires-python ${need.spec}` };
+    }
+    this.targetNewer = !!need && olderThan(GRAMMAR_PYTHON, need.min);
+    let fw: PythonFrameworks | null = null;
     try {
       for (const f of visible) this.load(f.path, f.content);
       for (const m of this.mods.values()) this.collectModule(m);
@@ -182,18 +193,27 @@ class PythonAnalysis {
       }
       this.syntaxFindings(compile.ran ? compile.errors : null);
       this.packageNotes();
+      try {
+        fw = new PythonFrameworks(this).run();
+      } catch (e: any) {
+        this.reasons.push(`The Python framework catalog stopped: ${String(e?.message ?? e).slice(0, 160)}; routes, tables, files and HTTP calls are not shown for Python.`);
+      }
     } finally {
       for (const m of this.mods.values()) m.tree.delete();
     }
     if (hidden) this.notes.push(`${hidden} Python test or packaging file(s) are excluded from the map.`);
+    if (this.unreadable) this.notes.push(`${this.unreadable} place(s) the parser could not read. The project targets a newer Python than the parser (${GRAMMAR_PYTHON}) and the local interpreter know, so they are not reported as errors.`);
     const nb = [...this.mods.values()].filter((m) => m.notebook).length;
     if (nb) this.notes.push(`${nb} Jupyter notebook(s) are mapped from their code cells; markdown is kept as comments and outputs are not analyzed.`);
     const c = this.counts;
     this.notes.push(`Python calls: ${c.exact} resolved exactly, ${c.inferred} inferred from types, annotations or framework conventions, ${c.external} into external libraries, ${c.builtin} to builtins, ${c.dynamic} not resolvable statically.`);
     const syntaxErrors = this.diagnostics.filter((d) => d.rule === 'syntax-error').length;
+    if (fw) this.notes.push(...fw.notes);
     return {
-      nodes: this.nodes,
-      edges: this.edges,
+      nodes: [...this.nodes, ...(fw?.catalog.nodes.values() ?? [])],
+      edges: [...this.edges, ...(fw?.catalog.edges ?? [])],
+      links: fw?.catalog.links ?? [],
+      frameworks: fw?.catalog.frameworks() ?? [],
       flowEdges: this.flowEdges,
       dataFlows: this.dataFlows,
       diagnostics: this.diagnostics,
@@ -570,7 +590,7 @@ class PythonAnalysis {
     }
   }
 
-  private moduleScope(mod: Mod): Fn {
+  moduleScope(mod: Mod): Fn {
     return mod.fns.find((f) => f.kind !== 'def') ?? ({ id: mod.id, label: '', qual: '', mod, cls: null, parent: null, kind: 'module', def: null, outer: null, stmts: [], params: [], locals: new Map(), declaredGlobal: new Set(), isStatic: false, isClassMethod: false, returns: null } satisfies Fn);
   }
 
@@ -615,7 +635,7 @@ class PythonAnalysis {
   }
 
   /** What `name` is at a point inside `fn`: local, enclosing function, module, star import or builtin. */
-  private lookup(name: string, ctx: Ctx, depth = 0): { found: boolean; value: Value | null } {
+  lookup(name: string, ctx: Ctx, depth = 0): { found: boolean; value: Value | null } {
     for (let f: Fn | null = ctx.fn; f; f = f.parent) {
       if (f.kind !== 'def') break;
       if (f.declaredGlobal.has(name)) break;
@@ -639,7 +659,7 @@ class PythonAnalysis {
     return this.globalValue(ctx.mod, name, depth);
   }
 
-  private symbol(target: ModTarget, name: string, depth: number): Value | null | 'missing' {
+  symbol(target: ModTarget, name: string, depth: number): Value | null | 'missing' {
     if (depth > 24) return null;
     const key = `${target.kind === 'file' ? target.path : `ns:${target.dir}`}|${name}`;
     if (this.symbolMemo.has(key)) return this.symbolMemo.get(key)!;
@@ -665,7 +685,7 @@ class PythonAnalysis {
     return out;
   }
 
-  private inferValues(values: Node[], annotation: Node | null, ctx: Ctx, depth: number): Value | null {
+  inferValues(values: Node[], annotation: Node | null, ctx: Ctx, depth: number): Value | null {
     if (depth > 24) return null;
     if (annotation) {
       const cls = this.classFromType(annotation, ctx, depth + 1);
@@ -715,7 +735,7 @@ class PythonAnalysis {
     return v?.k === 'cls' ? v.cls : null;
   }
 
-  private valueOf(expr: Node, ctx: Ctx, depth = 0): Value | null {
+  valueOf(expr: Node, ctx: Ctx, depth = 0): Value | null {
     if (depth > 24) return null;
     switch (expr.type) {
       case 'identifier':
@@ -755,7 +775,7 @@ class PythonAnalysis {
     }
   }
 
-  private mro(cls: Cls, depth = 0): MroEntry[] {
+  mro(cls: Cls, depth = 0): MroEntry[] {
     if (cls.mro) return cls.mro;
     cls.mro = [{ k: 'cls', cls }];
     if (depth > 24) return cls.mro;
@@ -783,7 +803,7 @@ class PythonAnalysis {
   }
 
   /** A method found through the class's MRO; an external base before it makes the result inferred. */
-  private method(cls: Cls, name: string, skipSelf = false): { fn: Fn | null; external: boolean; afterExternal: boolean } {
+  method(cls: Cls, name: string, skipSelf = false): { fn: Fn | null; external: boolean; afterExternal: boolean } {
     let external = false;
     for (const e of this.mro(cls).slice(skipSelf ? 1 : 0)) {
       if (e.k === 'ext') {
@@ -1086,7 +1106,7 @@ class PythonAnalysis {
     }
   }
 
-  private ownedCalls(fn: Fn): Node[] {
+  ownedCalls(fn: Fn): Node[] {
     const out: Node[] = [];
     const visit = (n: Node) => {
       if (n.type === 'call') out.push(n);
@@ -1245,6 +1265,10 @@ class PythonAnalysis {
         if (n >= 10) return;
         if (x.isError || x.isMissing) {
           n++;
+          if (this.targetNewer) {
+            this.unreadable++;
+            return;
+          }
           this.finding(m, x, 'syntax-error', 'code', 'error', x.isMissing ? `Syntax error: missing ${x.type}.` : `Syntax error near '${clip(x.text, 30)}'.`, { check: 'tree-sitter-python', code: x.isMissing ? 'MISSING' : 'ERROR', message: 'The parser could not read this code as Python 3.' });
           return;
         }
@@ -1280,6 +1304,31 @@ class PythonAnalysis {
     const missing = [...this.packages.keys()].filter((top) => !importNames.has(top.toLowerCase()));
     if (missing.length) this.notes.push(`Imported but not declared in requirements or pyproject.toml: ${missing.slice(0, 12).join(', ')}${missing.length > 12 ? `, and ${missing.length - 12} more` : ''}.`);
   }
+}
+
+/** Newest Python syntax tree-sitter-python 0.25 reads. */
+const GRAMMAR_PYTHON = '3.13';
+
+/** The minimum Python version a project declares (pyproject requires-python, setup.cfg/setup.py python_requires, .python-version). */
+function requiredPython(files: Map<string, string>): { min: string; spec: string } | null {
+  for (const [p, text] of files) {
+    let spec: string | undefined;
+    if (/(^|\/)pyproject\.toml$/.test(p)) spec = /requires-python\s*=\s*["']([^"']+)["']/.exec(text)?.[1];
+    else if (/(^|\/)setup\.(cfg|py)$/.test(p)) spec = /python_requires\s*=\s*["']?([^"'\n]+)["']?/.exec(text)?.[1];
+    else if (/(^|\/)\.python-version$/.test(p)) spec = text.split('\n')[0]?.trim() ? `==${text.split('\n')[0].trim()}` : undefined;
+    if (!spec) continue;
+    const ge = /(>=|~=|==)\s*(\d+)\.(\d+)/.exec(spec);
+    const gt = /(^|,)\s*>\s*(\d+)\.(\d+)/.exec(spec);
+    if (ge) return { min: `${ge[2]}.${ge[3]}`, spec: spec.trim() };
+    if (gt) return { min: `${gt[2]}.${Number(gt[3]) + 1}`, spec: spec.trim() };
+  }
+  return null;
+}
+
+function olderThan(version: string, min: string): boolean {
+  const [a, b] = version.split('.').map(Number);
+  const [c, d] = min.split('.').map(Number);
+  return a < c || (a === c && b < d);
 }
 
 export const pythonAdapter: LanguageAdapter = {

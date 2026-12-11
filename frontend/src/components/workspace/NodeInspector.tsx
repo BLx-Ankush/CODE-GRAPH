@@ -4,11 +4,12 @@
 // Sections with nothing to say are not rendered.
 import { useMemo, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Code2, FileCode2, FunctionSquare, Layers, X } from 'lucide-react';
+import { ArrowRight, Code2, FileCode2, FunctionSquare, Layers, Link2, ShieldCheck, X } from 'lucide-react';
 import type { GraphNode } from '@/api/types';
 import { explainNode } from '@/graph/explain';
 import { distinctLabels, labelOf, modulesInFeature, neighborsOf, qualifiedLabel, spanText } from '@/graph/model';
 import { typeLabelOf } from '@/graph/languages';
+import { edgeVerb, evidenceOf, linkKindLabel, linksOf, linkSummary } from '@/graph/evidence';
 import { cls } from '@/lib/motion';
 import type { FocusView } from '@/state/useFocusPlan';
 import { useStore } from '@/state/store';
@@ -89,6 +90,123 @@ function InterfaceAndDeps({ id }: { id: string }) {
               </div>
             )}
           </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+const Certainty = ({ c }: { c: 'exact' | 'inferred' | undefined }) => (
+  <span className={cls('cg-cert', c === 'inferred' ? 'is-inferred' : 'is-exact')} title={c === 'inferred' ? 'Inferred: matched by a documented rule (a framework convention, a URL or name match)' : 'Exact: stated in the source or resolved by a compiler'}>
+    {c === 'inferred' ? 'inferred' : 'exact'}
+  </span>
+);
+
+/** Route, framework, access rules and the data, queues and services this component uses, each with its evidence. */
+function FrameworkFacts({ node }: { node: GraphNode }) {
+  const idx = useStore((s) => s.idx)!;
+  const openSpan = useStore((s) => s.openSpan);
+  const explainLink = useStore((s) => s.explainLink);
+  const ev = useMemo(() => evidenceOf(idx, node.id), [idx, node.id]);
+  const links = useMemo(() => linksOf(idx, node.id).slice(0, 12), [idx, node.id]);
+  const names = useMemo(() => distinctLabels(idx, ev.rows.map((r) => r.otherId), node.id), [idx, ev, node.id]);
+  const d = node.detail;
+  const routes = node.kind === 'module' ? (idx.children.get(node.id) ?? []).filter((c) => c.detail?.route) : d?.route ? [node] : [];
+  const security = node.kind === 'module' ? [] : (d?.security ?? []);
+  if (!routes.length && !security.length && !ev.rows.length && !links.length && !d?.technology && !d?.framework) return null;
+  return (
+    <>
+      {(routes.length > 0 || d?.framework || d?.technology) && (
+        <div className="cg-insp__section" data-testid="framework-facts">
+          <h4 className="cg-insp__label">{routes.length ? (routes.length > 1 ? `Routes · ${routes.length}` : 'Route') : d?.technology ? 'Technology' : 'Framework'}</h4>
+          {d?.technology && <p className="cg-insp__fact">{d.technology}</p>}
+          {routes.length > 0 && (
+            <ul className="cg-iface">
+              {routes.slice(0, 12).map((r) => (
+                <li key={r.id}>
+                  <button type="button" className="cg-iface__row" onClick={() => useStore.getState().goTo(r.id)} {...peekHandlers(r.id)}>
+                    <code>{r.detail!.route}</code>
+                    {r.detail?.framework && <span className="cg-muted cg-small">{r.detail.framework}</span>}
+                    {(r.detail?.security?.length ?? 0) > 0 && <ShieldCheck size={13} className="cg-ev__lock" aria-label="Has access rules" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!routes.length && d?.framework && <p className="cg-insp__fact">{d.framework}</p>}
+        </div>
+      )}
+      {security.length > 0 && (
+        <div className="cg-insp__section" data-testid="security-rules">
+          <h4 className="cg-insp__label">Access</h4>
+          <ul className="cg-ev">
+            {security.map((r, i) => (
+              <li key={i} className="cg-ev__row">
+                <ShieldCheck size={13} className="cg-ev__lock" aria-hidden="true" />
+                <span className="cg-ev__main">
+                  <span className="cg-ev__head">
+                    <code>{r.rule}</code>
+                    <Certainty c={r.confidence} />
+                  </span>
+                  <span className="cg-ev__via">{r.source}</span>
+                  {r.span && (
+                    <button type="button" className="code-pill is-link cg-ev__at" onClick={() => openSpan(r.span!, 'node')} title="Open the line that states this rule">
+                      {spanText(r.span)}
+                    </button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {ev.rows.length > 0 && (
+        <div className="cg-insp__section" data-testid="evidence-list">
+          <h4 className="cg-insp__label">Data, messages and services · {ev.rows.length + ev.more}</h4>
+          <ul className="cg-ev">
+            {ev.rows.map((r, i) => (
+              <li key={`${r.edge.fromId}|${r.edge.toId}|${r.edge.kind}|${i}`} className="cg-ev__row">
+                <span className="cg-ev__verb">{edgeVerb(r.edge.kind, r.incoming)}</span>
+                <span className="cg-ev__main">
+                  <span className="cg-ev__head">
+                    <NodeChip id={r.otherId} label={names.get(r.otherId) ?? labelOf(idx, r.otherId)} title={`Go to ${qualifiedLabel(idx, r.otherId)}`} />
+                    <Certainty c={r.edge.confidence} />
+                  </span>
+                  {r.edge.via && <span className="cg-ev__via">{r.edge.via}</span>}
+                  {r.edge.span && (
+                    <button type="button" className="code-pill is-link cg-ev__at" onClick={() => openSpan(r.edge.span!, 'node')} title={`Evidence (${r.edge.rule ?? r.edge.kind})`}>
+                      {spanText(r.edge.span)}
+                    </button>
+                  )}
+                </span>
+              </li>
+            ))}
+            {ev.more > 0 && <li className="cg-insp__more">{ev.more} more</li>}
+          </ul>
+        </div>
+      )}
+      {links.length > 0 && (
+        <div className="cg-insp__section" data-testid="node-links">
+          <h4 className="cg-insp__label">Connections to other languages and services</h4>
+          <ul className="cg-ev">
+            {links.map((l) => (
+              <li key={l.id} className="cg-ev__row">
+                <Link2 size={13} className="cg-ev__lock" aria-hidden="true" />
+                <span className="cg-ev__main">
+                  <span className="cg-ev__head">
+                    <span>{linkSummary(idx, l)}</span>
+                    <Certainty c={l.confidence} />
+                  </span>
+                  <span className="cg-ev__via">
+                    {linkKindLabel[l.kind]} · {l.fromLanguage ?? '?'} → {l.toLanguage ?? '?'} · {l.evidence}
+                  </span>
+                  <button type="button" className="cg-ghost is-quiet cg-small cg-ev__at" onClick={() => explainLink(l.id)} title="Ask the Explorer to explain this connection with its evidence">
+                    Explain
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </>
@@ -244,6 +362,7 @@ function Panel({ node, view }: { node: GraphNode; view: FocusView }) {
     );
   return (
     <>
+      <FrameworkFacts node={node} />
       <InterfaceAndDeps id={node.id} />
       {actions}
     </>

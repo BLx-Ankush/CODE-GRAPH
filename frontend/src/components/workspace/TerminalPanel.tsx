@@ -9,8 +9,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SegmentedBar } from '@openuidev/react-ui';
 import { ChevronDown, ChevronRight, ChevronUp, Eraser, Square } from 'lucide-react';
-import type { Check, Diagnostic } from '@/api/types';
-import { buildText, evidenceSource, labelOf, spanText } from '@/graph/model';
+import type { Check, CrossLink, Diagnostic } from '@/api/types';
+import { buildText, evidenceSource, labelOf, qualifiedLabel, spanText } from '@/graph/model';
+import { linkKindLabel } from '@/graph/evidence';
 import { LayoutGroup } from 'motion/react';
 import { SegPill, useAutoScroll } from '@/components/motion';
 import { resolveTerminal } from '@/state/focusPolicy';
@@ -342,6 +343,79 @@ function Tests() {
   );
 }
 
+/** Every connection between languages and services, grouped by how it is made, with evidence and an Explain action. */
+function Connections() {
+  const idx = useStore((s) => s.idx);
+  const goTo = useStore((s) => s.goTo);
+  const explainLink = useStore((s) => s.explainLink);
+  const groups = useMemo(() => {
+    const out = new Map<CrossLink['kind'], CrossLink[]>();
+    for (const l of idx?.snap.links ?? []) (out.get(l.kind) ?? out.set(l.kind, []).get(l.kind)!).push(l);
+    return [...out.entries()].sort((a, b) => b[1].length - a[1].length);
+  }, [idx]);
+  if (!idx) return null;
+  const fw = idx.snap.frameworks ?? [];
+  if (!groups.length)
+    return (
+      <div className="cg-links" data-testid="connections">
+        <p className="cg-term__empty">No connections between languages or services were found in {idx.snap.revision}. HTTP calls, shared tables, queues, topics and files, and started programs appear here when the code states them.</p>
+        {fw.length > 0 && <p className="cg-term__empty">Recognized: {fw.map((f) => f.name).join(', ')}.</p>}
+      </div>
+    );
+  const cross = (idx.snap.links ?? []).filter((l) => l.fromLanguage !== l.toLanguage).length;
+  return (
+    <div className="cg-links" data-testid="connections">
+      <p className="cg-term__empty">
+        {plural(idx.snap.links!.length, 'connection')} · {cross} across languages. Each is matched by the named rule; open either end or ask the Explorer to explain it.
+      </p>
+      {groups.map(([kind, list]) => (
+        <section key={kind} className="cg-links__group">
+          <h5>
+            {linkKindLabel[kind]} · {list.length}
+          </h5>
+          <ul className="cg-ev">
+            {list.slice(0, 200).map((l) => (
+              <li key={l.id} className="cg-ev__row cg-links__row" data-testid="connection-row">
+                <span className="cg-ev__verb">
+                  {l.fromLanguage ?? '?'} → {l.toLanguage ?? '?'}
+                </span>
+                <span className="cg-ev__main">
+                  <span>
+                    <button type="button" className="code-pill is-link" onClick={() => goTo(l.fromId)}>
+                      {qualifiedLabel(idx, l.fromId)}
+                    </button>{' '}
+                    →{' '}
+                    <button type="button" className="code-pill is-link" onClick={() => goTo(l.toId)}>
+                      {qualifiedLabel(idx, l.toId)}
+                    </button>
+                    {l.viaId && (
+                      <>
+                        {' '}
+                        through{' '}
+                        <button type="button" className="code-pill is-link" onClick={() => goTo(l.viaId!)}>
+                          {labelOf(idx, l.viaId)}
+                        </button>
+                      </>
+                    )}
+                  </span>
+                  <span className="cg-ev__via">
+                    {l.rule} · {l.evidence}
+                  </span>
+                </span>
+                <span className={cls('cg-cert', l.confidence === 'inferred' ? 'is-inferred' : 'is-exact')}>{l.confidence}</span>
+                <button type="button" className="cg-ghost is-quiet cg-small" onClick={() => explainLink(l.id)}>
+                  Explain
+                </button>
+              </li>
+            ))}
+            {list.length > 200 && <li className="cg-insp__more">{list.length - 200} more</li>}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 export function TerminalPanel() {
   const tab = useStore((s) => s.terminalTab);
   const open = useStore((s) => s.terminalOpen);
@@ -372,6 +446,7 @@ export function TerminalPanel() {
       title: `${counts.issues} error${counts.issues === 1 ? '' : 's'} and warnings${counts.notes ? `, ${plural(counts.notes, 'coverage note')}` : ''}`,
     },
     { id: 'tests', label: 'Tests', badge: counts.failed ? `${counts.failed} failed` : counts.tests ? `${counts.passed}/${counts.tests}` : '0', tone: counts.failed ? 'danger' : undefined, title: `${counts.passed} of ${counts.tests} checks passed` },
+    { id: 'links', label: 'Connections', badge: String(snap?.links?.length ?? 0), title: 'Connections between languages and services: HTTP calls matched to routes, shared tables, queues, topics and files, started programs' },
   ];
   const mode = resolveTerminal(open, counts.issues);
   const build = snap?.buildStatus;
@@ -431,6 +506,7 @@ export function TerminalPanel() {
           {tab === 'output' && <Output />}
           {tab === 'problems' && <Problems />}
           {tab === 'tests' && <Tests />}
+        {tab === 'links' && <Connections />}
         </div>
       )}
     </section>

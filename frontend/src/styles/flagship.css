@@ -2258,3 +2258,117 @@ body.is-resizing-x {
     transform: none;
   }
 }
+
+/* Framework facts: routes, access rules, data and service evidence, cross-language connections */
+.cg-insp__fact {
+  margin: 0;
+  color: #d4d4d8;
+  font-size: 12.5px;
+}
+.cg-ev {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cg-ev__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 12px;
+  color: #d4d4d8;
+}
+.cg-ev__verb {
+  flex: none;
+  min-width: 78px;
+  padding-top: 3px;
+  color: #a1a1aa;
+  font-size: 11.5px;
+}
+.cg-ev__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cg-ev__main code {
+  font-family: var(--cg-mono);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.cg-ev__via {
+  color: #8b8b94;
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.cg-ev__lock {
+  flex: none;
+  margin-top: 3px;
+  color: #a78bfa;
+}
+.cg-cert {
+  flex: none;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  line-height: 16px;
+  border: 1px solid transparent;
+}
+.cg-cert.is-exact {
+  color: #86efac;
+  border-color: rgba(134, 239, 172, 0.25);
+  background: rgba(134, 239, 172, 0.06);
+}
+.cg-cert.is-inferred {
+  color: #fcd34d;
+  border-color: rgba(252, 211, 77, 0.25);
+  background: rgba(252, 211, 77, 0.06);
+}
+.cg-links {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cg-links__group h5 {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #a1a1aa;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.cg-links__row {
+  cursor: pointer;
+}
+.cg-links__row:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.cg-ev__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.cg-ev__head > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cg-ev__at {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

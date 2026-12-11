@@ -7,6 +7,9 @@ import { shortHash } from '../util.js';
 import { isScriptPath, isSourcePath, isTestPath, isToolingConfig } from '../project/paths.js';
 import type { AdapterOutput, Manifest } from './adapter.js';
 import type { FeatureGroups } from './groups.js';
+import type { ProjectConfig } from './frameworks/config.js';
+import { analyzeTsFrameworks } from './ts-frameworks.js';
+import { Catalog } from './frameworks/catalog.js';
 
 export const ROOT = '/project';
 export const TS_VERSION = ts.version;
@@ -227,7 +230,7 @@ interface RawDiag {
  * The TypeScript and JavaScript adapter. `files` holds every accepted file plus the behavior-check files
  * (`checkPaths`), so module resolution sees tsconfig.json, package.json and the checks' imports.
  */
-export function analyzeTypeScript(input: { files: Map<string, string>; checkPaths: Set<string>; packages?: PackageMount[]; manifest: Manifest; groups: FeatureGroups }): TypeScriptAnalysis {
+export function analyzeTypeScript(input: { files: Map<string, string>; checkPaths: Set<string>; packages?: PackageMount[]; manifest: Manifest; groups: FeatureGroups; config?: ProjectConfig }): TypeScriptAnalysis {
   const fileMap = input.files;
   const checkPaths = input.checkPaths;
   const host = createHost(fileMap, input.packages ?? []);
@@ -629,8 +632,20 @@ export function analyzeTypeScript(input: { files: Map<string, string>; checkPath
   const uniqueReasons = [...new Set(reasons)];
   const status: BuildStatus = hasRealError ? 'failed' : uniqueReasons.length ? 'partial' : 'passed';
   const errorCount = diagnostics.filter((d) => d.severity === 'error' && !d.coverageLimit).length;
+  let fw: ReturnType<typeof analyzeTsFrameworks> = { catalog: new Catalog('typescript'), notes: [] };
+  try {
+    fw = analyzeTsFrameworks({ program, checker, root: ROOT, displayed, nodes, fnOwner, config: input.config, spanOf });
+  } catch (e: any) {
+    // The map of modules and calls stands without the framework layer.
+    reasons.push(`The TypeScript framework catalog stopped: ${String(e?.message ?? e).slice(0, 160)}; routes, data access and HTTP calls are not shown for TypeScript.`);
+  }
+  notes.push(...fw.notes);
   return {
-    nodes, edges, flowEdges, dataFlows, diagnostics,
+    nodes: [...nodes, ...fw.catalog.nodes.values()],
+    edges: [...edges, ...fw.catalog.edges],
+    links: fw.catalog.links,
+    frameworks: fw.catalog.frameworks(),
+    flowEdges, dataFlows, diagnostics,
     compile: {
       ran: true,
       tool: `TypeScript ${TS_VERSION} type check`,

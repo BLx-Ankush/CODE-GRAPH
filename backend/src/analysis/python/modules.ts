@@ -52,11 +52,17 @@ export class ModuleIndex {
     return null;
   }
 
+  /** Where an absolute import looks: a script's own folder (Python puts it on sys.path), then the source roots. Inside a package the folder is not searched. */
+  private searchPath(importer: string): string[] {
+    const dir = dirOf(importer);
+    return this.files.has(join(dir, '__init__.py')) ? this.roots : [dir, ...this.roots];
+  }
+
   /** Every distinct target `import dotted` reaches from `importer`, best candidate first. */
   absolute(dotted: string, importer: string): ModTarget[] {
     const out: ModTarget[] = [];
     const seen = new Set<string>();
-    for (const base of [dirOf(importer), ...this.roots]) {
+    for (const base of this.searchPath(importer)) {
       const t = this.within(base, dotted);
       if (!t) continue;
       const k = t.kind === 'file' ? t.path : `ns:${t.dir}`;
@@ -89,6 +95,6 @@ export class ModuleIndex {
 
   /** Whether any project folder or module starts with this top-level name, so a failed import of it is a real gap. */
   ownsTopLevel(top: string, importer: string): boolean {
-    return [dirOf(importer), ...this.roots].some((b) => this.files.has(join(b, `${top}.py`)) || this.dirs.has(join(b, top)));
+    return this.searchPath(importer).some((b) => this.files.has(join(b, `${top}.py`)) || this.dirs.has(join(b, top)));
   }
 }

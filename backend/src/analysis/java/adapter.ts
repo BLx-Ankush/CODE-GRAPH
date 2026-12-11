@@ -3,6 +3,7 @@ import { shortHash } from '../../util.js';
 import { isTestPath } from '../../project/paths.js';
 import type { AdapterInput, AdapterOutput, LanguageAdapter } from '../adapter.js';
 import { field, fields, named, parse, type Node, type Tree } from '../treesitter.js';
+import { JavaFrameworks } from './spring.js';
 
 const TYPE_DECLS = new Set(['class_declaration', 'interface_declaration', 'enum_declaration', 'record_declaration', 'annotation_type_declaration']);
 const OBJECT_METHODS = new Set(['getClass', 'hashCode', 'equals', 'toString', 'clone', 'finalize', 'notify', 'notifyAll', 'wait']);
@@ -33,12 +34,12 @@ const SPRING_MAPPING: Record<string, string> = { GetMapping: 'GET', PostMapping:
 const JAXRS_VERB = new Set(['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']);
 const DISPATCH_CAP = 12;
 
-interface Ann {
+export interface Ann {
   name: string;
   node: Node;
 }
 
-interface JFile {
+export interface JFile {
   path: string;
   id: string;
   source: string;
@@ -53,13 +54,13 @@ interface JFile {
   all: JType[];
 }
 
-interface FieldInfo {
+export interface FieldInfo {
   type: Node | null;
   self: boolean;
   owner: JType;
 }
 
-interface JType {
+export interface JType {
   name: string;
   qual: string;
   fqn: string;
@@ -89,7 +90,7 @@ interface Param {
   varargs: boolean;
 }
 
-interface JMethod {
+export interface JMethod {
   id: string;
   qual: string;
   label: string;
@@ -109,15 +110,15 @@ interface JMethod {
   locals?: Map<string, Local[]>;
 }
 
-interface Local {
+export interface Local {
   type: Node | null;
   init: Node | null;
 }
 
-type Ref = { k: 'type'; t: JType } | { k: 'ext'; fqn: string };
-type JVal = { k: 'inst'; t: JType; conf: Confidence; rule: string } | { k: 'static'; t: JType } | { k: 'ext'; fqn: string } | { k: 'pkg'; name: string };
+export type Ref = { k: 'type'; t: JType } | { k: 'ext'; fqn: string };
+export type JVal = { k: 'inst'; t: JType; conf: Confidence; rule: string } | { k: 'static'; t: JType } | { k: 'ext'; fqn: string } | { k: 'pkg'; name: string };
 
-interface Ctx {
+export interface Ctx {
   file: JFile;
   type: JType;
   method: JMethod | null;
@@ -137,22 +138,22 @@ const clip = (t: string, n = 80) => {
   const s = t.replace(/\s+/g, ' ').trim();
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
 };
-const spanOf = (p: string, n: Node): Span => ({ path: p, startLine: n.startPosition.row + 1, endLine: n.endPosition.row + 1, startColumn: n.startPosition.column + 1, endColumn: n.endPosition.column + 1 });
-const lastSegment = (s: string) => s.slice(s.lastIndexOf('.') + 1);
+export const spanOf = (p: string, n: Node): Span => ({ path: p, startLine: n.startPosition.row + 1, endLine: n.endPosition.row + 1, startColumn: n.startPosition.column + 1, endColumn: n.endPosition.column + 1 });
+export const lastSegment = (s: string) => s.slice(s.lastIndexOf('.') + 1);
 const modifiersOf = (n: Node) => named(n).find((c) => c.type === 'modifiers') ?? null;
 const hasModifier = (n: Node, word: string) => !!modifiersOf(n)?.children.some((c) => c?.type === word);
-const annotationsOf = (n: Node): Ann[] =>
+export const annotationsOf = (n: Node): Ann[] =>
   named(modifiersOf(n))
     .filter((a) => a.type === 'annotation' || a.type === 'marker_annotation')
     .map((a) => ({ name: lastSegment(field(a, 'name')?.text ?? ''), node: a }));
-const stringValue = (n: Node | null): string | null => {
+export const stringValue = (n: Node | null): string | null => {
   if (!n) return null;
   if (n.type === 'string_literal') return named(n).filter((c) => c.type === 'string_fragment' || c.type === 'escape_sequence').map((c) => c.text).join('');
   if (n.type === 'element_value_array_initializer') return stringValue(named(n)[0] ?? null);
   return null;
 };
 /** The value of an annotation attribute (`value` covers the single unnamed argument). */
-function annotationArg(a: Node, keys: string[]): Node | null {
+export function annotationArg(a: Node, keys: string[]): Node | null {
   const args = field(a, 'arguments');
   for (const c of named(args)) {
     if (c.type === 'element_value_pair') {
@@ -161,7 +162,7 @@ function annotationArg(a: Node, keys: string[]): Node | null {
   }
   return null;
 }
-const joinPath = (a: string, b: string) => {
+export const joinPath = (a: string, b: string) => {
   const s = `${a.replace(/\/+$/, '')}/${b.replace(/^\/+/, '')}`.replace(/\/+$/, '');
   return s.startsWith('/') ? s || '/' : `/${s}`;
 };
@@ -202,9 +203,9 @@ function packageGroup(fqn: string): string | null {
 }
 const packageOf = (fqn: string) => fqn.split('.').filter((p) => !/^[A-Z]/.test(p) && p !== '*').join('.');
 
-class JavaAnalysis {
-  private readonly files: JFile[] = [];
-  private readonly byFqn = new Map<string, JType>();
+export class JavaAnalysis {
+  readonly files: JFile[] = [];
+  readonly byFqn = new Map<string, JType>();
   private readonly packages = new Set<string>();
   private readonly subtypes = new Map<JType, JType[]>();
   readonly nodes: GraphNode[] = [];
@@ -218,13 +219,29 @@ class JavaAnalysis {
   private readonly packageNodes = new Map<string, Set<string>>();
   readonly counts = { exact: 0, inferred: 0, external: 0, unknown: 0 };
   private dispatchCapped = 0;
+  private generatedMemo: string[] | null = null;
+  private generatedRefs = 0;
 
-  constructor(private readonly input: AdapterInput) {}
+  /** Packages a code generator writes during the build (DGS, OpenAPI, jOOQ, protobuf): their types are not in the folder. */
+  private generatedPackages(): string[] {
+    if (this.generatedMemo) return this.generatedMemo;
+    const out = new Set<string>();
+    for (const [p, text] of this.input.files) {
+      if (/(^|\/)(build\.gradle(\.kts)?|pom\.xml)$/.test(p) && /dgs\.codegen|generateJava|openapi-generator|openApiGenerate|swagger-codegen|jooq|protobuf|avro|jsonschema2pojo|xjc|wsimport/i.test(text)) {
+        for (const m of text.matchAll(/\b(packageName|apiPackage|modelPackage|invokerPackage|basePackage|targetPackage|generatePackage)\b\s*(?:=|:|>)\s*["']?([a-z_]\w*(?:\.[a-z_]\w*)+)/gi)) out.add(m[2]);
+      }
+      if (p.endsWith('.proto')) for (const m of text.matchAll(/option\s+java_package\s*=\s*"([\w.]+)"/g)) out.add(m[1]);
+    }
+    return (this.generatedMemo = [...out]);
+  }
+
+  constructor(readonly input: AdapterInput) {}
 
   run(): AdapterOutput {
     const visible = this.input.sources.filter((f) => !isTestPath(f.path));
     const hidden = this.input.sources.length - visible.length;
     let descriptors = 0;
+    let fw: JavaFrameworks | null = null;
     try {
       for (const f of visible) this.load(f.path, f.content);
       for (const f of this.files) for (const t of f.all) this.byFqn.set(t.fqn, t);
@@ -248,19 +265,28 @@ class JavaAnalysis {
         this.syntaxFindings(f);
       }
       this.emitPackages();
+      try {
+        fw = new JavaFrameworks(this).run();
+      } catch (e: any) {
+        this.reasons.push(`The Java framework catalog stopped: ${String(e?.message ?? e).slice(0, 160)}; tables, messaging, HTTP calls and access rules are not shown for Java.`);
+      }
     } finally {
       for (const f of this.files) f.tree.delete();
     }
     if (hidden) this.notes.push(`${hidden} Java test file(s) are excluded from the map.`);
     if (descriptors) this.notes.push(`${descriptors} Java file(s) without a type declaration (package-info.java, module-info.java) are not shown as modules.`);
     if (this.dispatchCapped) this.notes.push(`${this.dispatchCapped} interface or abstract call(s) have more than ${DISPATCH_CAP} implementations; only the first ${DISPATCH_CAP} are drawn.`);
+    if (this.generatedRefs) this.notes.push(`${this.generatedRefs} import(s) name types generated during the build (${this.generatedPackages().join(', ')}); generated code is not in the folder, so those imports are not checked.`);
     if ([...this.input.files.keys()].some((p) => /(^|\/)(pom\.xml|build\.gradle(\.kts)?)$/.test(p))) this.notes.push('Java dependencies declared in Maven or Gradle are not downloaded; calls into them are counted as external and shown through their packages.');
     const c = this.counts;
     this.notes.push(`Java calls: ${c.exact} resolved exactly, ${c.inferred} inferred (interface dispatch, overloads, method references), ${c.external} into the JDK or external libraries, ${c.unknown} not resolvable statically.`);
     const syntax = this.diagnostics.filter((d) => d.rule === 'syntax-error').length;
+    if (fw) this.notes.push(...fw.notes);
     return {
-      nodes: this.nodes,
-      edges: this.edges,
+      nodes: [...this.nodes, ...(fw?.catalog.nodes.values() ?? [])],
+      edges: [...this.edges, ...(fw?.catalog.edges ?? [])],
+      links: fw?.catalog.links ?? [],
+      frameworks: fw?.catalog.frameworks() ?? [],
       flowEdges: this.flowEdges,
       dataFlows: this.dataFlows,
       diagnostics: this.diagnostics,
@@ -478,7 +504,7 @@ class JavaAnalysis {
     return { k: 'ext', fqn: parts.join('.') };
   }
 
-  private resolveType(n: Node | null, ctx: Ctx): Ref | null {
+  resolveType(n: Node | null, ctx: Ctx): Ref | null {
     if (!n) return null;
     switch (n.type) {
       case 'type_identifier':
@@ -494,7 +520,7 @@ class JavaAnalysis {
     }
   }
 
-  private supers(t: JType): Ref[] {
+  supers(t: JType): Ref[] {
     if (t.supers) return t.supers;
     t.supers = [];
     const ctx: Ctx = { file: t.file, type: t.outer ?? t, method: null, extraTypeParams: t.typeParams };
@@ -521,14 +547,14 @@ class JavaAnalysis {
     return open;
   }
 
-  private isSubtype(t: JType, name: string, seen = new Set<JType>()): boolean {
+  isSubtype(t: JType, name: string, seen = new Set<JType>()): boolean {
     if (t.name === name || t.qual === name) return true;
     if (seen.has(t)) return false;
     seen.add(t);
     return this.supers(t).some((s) => (s.k === 'type' ? this.isSubtype(s.t, name, seen) : lastSegment(s.fqn) === name));
   }
 
-  private fieldOf(t: JType, name: string, seen = new Set<JType>()): FieldInfo | null {
+  fieldOf(t: JType, name: string, seen = new Set<JType>()): FieldInfo | null {
     if (seen.has(t)) return null;
     seen.add(t);
     const own = t.fields.get(name);
@@ -579,11 +605,11 @@ class JavaAnalysis {
 
   // ----- values -----
 
-  private ctxOf(m: JMethod): Ctx {
+  ctxOf(m: JMethod): Ctx {
     return { file: m.type.file, type: m.type, method: m };
   }
 
-  private locals(m: JMethod): Map<string, Local[]> {
+  locals(m: JMethod): Map<string, Local[]> {
     if (m.locals) return m.locals;
     const out = new Map<string, Local[]>();
     const add = (name: string | undefined, type: Node | null, init: Node | null) => {
@@ -648,7 +674,7 @@ class JavaAnalysis {
     return l.init ? this.valueOf(l.init, m, depth + 1) : null;
   }
 
-  private valueOf(e: Node, m: JMethod, depth = 0): JVal | null {
+  valueOf(e: Node, m: JMethod, depth = 0): JVal | null {
     if (depth > 20) return null;
     const ctx = this.ctxOf(m);
     switch (e.type) {
@@ -946,6 +972,9 @@ class JavaAnalysis {
   }
 
   private stereotype(t: JType): string | null {
+    if (t.annotations.some((a) => /^(EnableWebSecurity|EnableWebFluxSecurity|EnableMethodSecurity|EnableGlobalMethodSecurity|EnableReactiveMethodSecurity)$/.test(a.name))) return 'security-config';
+    if (t.annotations.some((a) => a.name === 'FeignClient' || a.name === 'HttpExchange')) return 'http-client';
+    if (t.annotations.some((a) => a.name === 'Mapper') && t.kind === 'interface') return 'repository';
     for (const a of t.annotations) for (const [re, role] of STEREOTYPES) if (re.test(a.name)) return role;
     if (t.kind === 'interface' && t.ifaceNodes.some((n) => REPOSITORY_BASE.test(lastSegment((n.type === 'generic_type' ? named(n)[0]?.text : n.text) ?? '')))) return 'repository';
     return null;
@@ -977,6 +1006,8 @@ class JavaAnalysis {
   }
 
   private route(m: JMethod): string | undefined {
+    // Declarative HTTP clients use the same mapping annotations to describe the requests they send.
+    for (let t: JType | null = m.type; t; t = t.outer) if (t.annotations.some((a) => a.name === 'FeignClient' || a.name === 'HttpExchange')) return undefined;
     const prefixOf = (t: JType): string => {
       const outer = t.outer ? prefixOf(t.outer) : '';
       for (const a of t.annotations) {
@@ -1231,6 +1262,10 @@ class JavaAnalysis {
       }
       const pkg = packageOf(ownerFqn);
       const projectPrefix = [...this.byFqn.keys()].find((k) => ownerFqn.startsWith(`${k}.`));
+      if (this.generatedPackages().some((g) => ownerFqn === g || ownerFqn.startsWith(`${g}.`))) {
+        this.generatedRefs++;
+        continue;
+      }
       if (this.packages.has(pkg) || projectPrefix) {
         this.finding(f, imp.node, 'missing-module', 'dependency', 'error', `Cannot find ${imp.isStatic ? 'the class of the static import' : 'type'} '${ownerFqn}'.`, { check: 'java-import-check', code: null, message: `The project has package '${projectPrefix ? packageOf(projectPrefix) : pkg}' but no type ${ownerFqn}.` });
         continue;

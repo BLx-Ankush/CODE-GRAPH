@@ -38,7 +38,7 @@ export const LANGUAGES: Record<LanguageId, Info> = {
   fortran: { name: 'FORTRAN', extensions: ['.f', '.for', '.f77', '.f90', '.f95', '.f03', '.f08'], terms: T('Program unit', 'Subroutine') },
   pli: { name: 'PL/I', extensions: ['.pli', '.pl1'], terms: T('Program', 'Procedure') },
   assembler: { name: 'Assembler', extensions: ['.asm', '.mac', '.mlc', '.hlasm'], terms: T('Program', 'Routine', 'Instruction') },
-  sql: { name: 'SQL', extensions: ['.sql', '.ddl'], terms: T('Script', 'Statement', 'Clause') },
+  sql: { name: 'SQL', extensions: ['.sql', '.ddl'], terms: T('Script', 'Statement', 'Column') },
   proto: { name: 'Protocol Buffers', extensions: ['.proto'], terms: T('Definition', 'Service', 'Field') },
 };
 
@@ -71,6 +71,7 @@ export const termsFor = (lang: LanguageId | null): LanguageTerms => (lang ? LANG
 const RESOURCE: Record<string, string> = {
   database: 'Database', table: 'Table', dataset: 'Dataset', file: 'File', queue: 'Queue', topic: 'Topic', api: 'External API',
   program: 'External program', transaction: 'Transaction', screen: 'Screen', cache: 'Cache', 'auth-provider': 'Identity provider', package: 'Package', service: 'Service',
+  model: 'ML model',
 };
 
 /** Roles whose name is more exact than the language's level term. */
@@ -79,6 +80,10 @@ const ROLE: Record<string, string> = {
   job: 'Job', proc: 'Procedure', 'instream-proc': 'In-stream procedure', step: 'Step', mapset: 'Mapset', map: 'Map',
   interface: 'Interface', enum: 'Enum', record: 'Record', annotation: 'Annotation',
   notebook: 'Notebook', package: 'Package', cell: 'Cell', method: 'Method',
+  controller: 'Controller', 'controller-advice': 'Controller advice', service: 'Service', repository: 'Repository', entity: 'Entity', configuration: 'Configuration class',
+  'security-config': 'Security configuration', 'http-client': 'HTTP client', application: 'Application entry',
+  route: 'Route handler', 'message-listener': 'Message listener', scheduled: 'Scheduled job', 'event-listener': 'Event listener', task: 'Background task',
+  config: 'Configuration', deployment: 'Deployment', schema: 'Schema', 'data-script': 'Data script', 'table-definition': 'Table definition', view: 'View',
 };
 
 /** What to call a node in its own language: "Class", "Paragraph", "Job", "Table"… */

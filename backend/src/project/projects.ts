@@ -10,6 +10,7 @@ import { fingerprint, nowIso, randomId, readJson, readTree, renameRetry, withLoc
 import { dependencyKey, ensureDependencies } from './deps.js';
 import { evaluate } from './evaluate.js';
 import { classify, filterInput } from './paths.js';
+import { MASK, maskSecrets } from '../analysis/frameworks/secrets.js';
 
 export interface ProjectMeta {
   projectId: string;
@@ -215,15 +216,20 @@ export class Projects {
 
   async publish(
     id: string,
-    files: SourceFile[],
+    copy: SourceFile[],
     entry: Omit<HistoryEntry, 'toRevision' | 'at' | 'fromRevision'>,
-    opts: { force?: boolean; requirements?: Requirement[]; resetHistory?: boolean; skipped?: { path: string; reason: string }[] } = {},
+    opts: { force?: boolean; requirements?: Requirement[]; resetHistory?: boolean; skipped?: { path: string; reason: string }[]; masked?: { path: string; count: number }[] } = {},
   ): Promise<Snapshot> {
     const meta = this.meta(id);
     const m = await this.manifest(id);
     const prev = m.activeRevision ? await this.active(id) : null;
-    const fp = fingerprint(files);
+    const fp = fingerprint(copy);
     if (!opts.force && prev && prev.sourceFingerprint === fp) return prev;
+    // Values written after import (by Builder or an outside edit) are masked here too, so the snapshot, the code
+    // viewer and AI prompts never carry them. The fingerprint stays that of the managed copy.
+    const masking = copy.map((f) => ({ f, m: maskSecrets(f.path, f.content) }));
+    const files = masking.map(({ f, m }) => (m.masked ? { ...f, content: m.content } : f));
+    const maskedNow = [...(opts.masked ?? []), ...masking.filter((x) => x.m.masked).map((x) => ({ path: x.f.path, count: x.m.masked }))];
     const rev = `r${m.counter + 1}`;
     const tmpDir = path.join(config.dataDir, 'tmp', `${id}-${rev}-${Date.now()}`);
     // The project's npm packages are installed (or reused) first, so the analysis sees what the real project sees.
@@ -236,6 +242,13 @@ export class Projects {
       const by = (r: string) => opts.skipped!.filter((s) => s.reason === r).length;
       coverage.notes = [...coverage.notes, `Skipped ${opts.skipped.length} file(s): ${by('excluded')} in excluded folders, ${by('secret')} secret-like, ${by('unsupported')} unsupported types.`];
     }
+    // The stored copy keeps its masked values, so a later re-analysis from it repeats the note.
+    const maskNote = maskedNow.length
+      ? `Secrets masked before analysis: ${maskedNow.reduce((n, m) => n + m.count, 0)} value(s) in ${maskedNow.length} file(s) (${maskedNow.slice(0, 3).map((m) => m.path).join(', ')}${maskedNow.length > 3 ? ', …' : ''}). Keys and lines stay visible; values show as ${MASK}.`
+      : opts.masked
+        ? null
+        : (prev?.coverage.notes.find((n) => n.startsWith('Secrets masked before analysis')) ?? null);
+    if (maskNote) coverage.notes = [...coverage.notes, maskNote];
     const snapshot: Snapshot = {
       schemaVersion: 1,
       projectId: id,
@@ -259,6 +272,8 @@ export class Projects {
       ai: { mode: config.ai.mode, liveConfigured: false, recordedAvailable: false },
       dependencies: deps.summary,
       languages: ev.analysis.languages,
+      frameworks: ev.analysis.frameworks,
+      links: ev.analysis.links,
     };
     const prevRecord = prev ? await this.record(id, prev.revision) : null;
     const changed = prev ? diffPaths(prev.files, files) : [];
@@ -320,7 +335,7 @@ export class Projects {
   }
 
   async importProject(displayName: string, input: { path: string; content: string }[], stripRootFolder: boolean): Promise<Snapshot> {
-    const { files, skipped } = filterInput(input, stripRootFolder);
+    const { files, skipped, masked } = filterInput(input, stripRootFolder);
     const id = randomId('p');
     const meta: ProjectMeta = { projectId: id, displayName: displayName || 'Imported project', projectKind: 'imported', createdAt: nowIso() };
     await fs.mkdir(pDir(id), { recursive: true });
@@ -328,7 +343,7 @@ export class Projects {
     this.metas.set(id, meta);
     return withLock(id, async () => {
       await this.replaceWorking(id, files);
-      return this.publish(id, files, { kind: 'import', summary: `Imported ${files.length} file(s) from "${meta.displayName}"`, changedPaths: [], changedModules: [], checks: [] }, { skipped, force: true });
+      return this.publish(id, files, { kind: 'import', summary: `Imported ${files.length} file(s) from "${meta.displayName}"`, changedPaths: [], changedModules: [], checks: [] }, { skipped, masked, force: true });
     });
   }
 
@@ -339,8 +354,9 @@ export class Projects {
       if (revision !== cur.revision) throw stale(`You are viewing ${revision} but the active revision is ${cur.revision}. Reload the snapshot.`, cur.revision);
       let files: SourceFile[];
       let skipped: { path: string; reason: string }[] | undefined;
+      let masked: { path: string; count: number }[] | undefined;
       if (meta.projectKind === 'imported' && input) {
-        ({ files, skipped } = filterInput(input, stripRootFolder));
+        ({ files, skipped, masked } = filterInput(input, stripRootFolder));
       } else {
         // Without a reselected folder an imported project is re-analyzed from CodeGraph's managed copy,
         // for example to pick up its npm packages; the user's own folder is never read from here.
@@ -351,7 +367,7 @@ export class Projects {
         return { snapshot: await this.publishReanalysis(id, files), changed: true };
       }
       if (meta.projectKind === 'imported' && input) await this.replaceWorking(id, files);
-      const snapshot = await this.publish(id, files, { kind: 'observed-edit', summary: meta.projectKind === 'imported' ? 'Re-imported folder with changed sources' : 'Observed source edit outside Builder', changedPaths: [], changedModules: [], checks: [] }, { skipped });
+      const snapshot = await this.publish(id, files, { kind: 'observed-edit', summary: meta.projectKind === 'imported' ? 'Re-imported folder with changed sources' : 'Observed source edit outside Builder', changedPaths: [], changedModules: [], checks: [] }, { skipped, masked });
       return { snapshot, changed: true };
     });
   }

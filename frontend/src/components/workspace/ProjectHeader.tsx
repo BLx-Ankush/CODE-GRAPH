@@ -128,6 +128,23 @@ function StatusDetails() {
                 </dd>
               </>
             )}
+            {snap.frameworks && snap.frameworks.length > 0 && (
+              <>
+                <dt>Frameworks</dt>
+                <dd data-testid="status-frameworks">
+                  {[...new Set(snap.frameworks.map((f) => f.category))].map((cat) => (
+                    <div key={cat}>
+                      <span className="cg-muted">{FRAMEWORK_CATEGORY[cat] ?? cat}:</span> {snap.frameworks!.filter((f) => f.category === cat).map((f) => f.name).filter((n, i, all) => all.indexOf(n) === i).join(', ')}
+                    </div>
+                  ))}
+                  {(snap.links?.length ?? 0) > 0 && (
+                    <div>
+                      <span className="cg-muted">Connections:</span> {plural(snap.links!.length, 'link')} between languages and services
+                    </div>
+                  )}
+                </dd>
+              </>
+            )}
             <dt>Findings</dt>
             <dd>
               {plural(errors, 'error')}, {plural(warnings, 'warning')}
@@ -178,6 +195,8 @@ function StatusDetails() {
     </div>
   );
 }
+
+const FRAMEWORK_CATEGORY: Record<string, string> = { web: 'Web', data: 'Data', messaging: 'Messaging', security: 'Security', cache: 'Cache', 'http-client': 'HTTP clients', ml: 'ML and AI', platform: 'Platform', scheduling: 'Scheduling', rpc: 'RPC' };
 
 export function ProjectHeader() {
   const snap = useStore((s) => s.snapshot);

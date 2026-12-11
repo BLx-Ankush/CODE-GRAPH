@@ -13,7 +13,7 @@ import { computeConflicts, type ConflictInfo } from '@/graph/conflicts';
 import { folderFor, scopeKey, type EdgeMode, type Scope } from '@/graph/layout';
 import { forgetLayout, useLayout } from './positions';
 import type { FocusScope } from './focusPolicy';
-import { buildIndex, featureOf, functionOf, labelOf, moduleForPath, moduleOf, narrowestNodeAt, spanText, type GraphIndex } from '@/graph/model';
+import { buildIndex, featureOf, functionOf, labelOf, moduleForPath, moduleOf, narrowestNodeAt, qualifiedLabel, spanText, type GraphIndex } from '@/graph/model';
 import { classifyPrompt, GOALS, hostCandidates, promptSignals, topicOf, wantsRepair, type Topic } from './prompt';
 
 export type Screen = 'entry' | 'workspace';
@@ -21,7 +21,7 @@ export type InteractionMode = 'auto' | 'guided' | 'technical';
 export type ChatIntent = 'explore' | 'build';
 export type PatchView = 'current' | 'proposed' | 'candidate';
 export type JobKind = 'connect' | 'import' | 'open' | 'refresh' | 'reset' | 'ask' | 'options' | 'preview' | 'apply' | 'predict' | 'history' | 'requirement' | 'discard';
-export type TerminalTab = 'terminal' | 'output' | 'problems' | 'tests';
+export type TerminalTab = 'terminal' | 'output' | 'problems' | 'tests' | 'links';
 export type LegendFocus = 'direct' | 'contains' | 'affected' | 'suspected' | 'failed' | 'unchecked';
 
 export interface JobState {
@@ -191,6 +191,8 @@ interface Actions {
   investigateRootCause(nodeId: string): void;
   inspectSource(nodeId: string): void;
   explainWithAI(nodeId: string): void;
+  /** Asks the Explorer how two components in different languages or services connect, with the link's evidence. */
+  explainLink(linkId: string): void;
   fixWithAI(nodeId: string): void;
   setInteraction(mode: InteractionMode): void;
   setChatIntent(intent: ChatIntent): void;
@@ -962,6 +964,17 @@ export const useStore = create<Store>()((set, get) => {
       set({ conflictTarget: null, chatIntent: 'explore', contextOverride: nodeId, aiOpen: true });
       addMessage({ role: 'user', text: q, context: nodeId, intent: 'explore', style: 'technical' });
       void ask(nodeId, q);
+    },
+
+    explainLink(linkId) {
+      const { idx } = get();
+      const l = idx?.snap.links?.find((x) => x.id === linkId);
+      if (!idx || !l) return;
+      const lang = (x: string | null) => x ?? 'unknown language';
+      const q = `How does ${qualifiedLabel(idx, l.fromId)} (${lang(l.fromLanguage)}) connect to ${qualifiedLabel(idx, l.toId)} (${lang(l.toLanguage)})${l.viaId ? ` through ${labelOf(idx, l.viaId)}` : ''}? The analysis matched it by rule ${l.rule} (${l.confidence}): ${l.evidence}. Explain what data or request flows, and what would break if either side changed.`;
+      set({ conflictTarget: null, chatIntent: 'explore', contextOverride: l.fromId, aiOpen: true });
+      addMessage({ role: 'user', text: q, context: l.fromId, intent: 'explore', style: 'technical' });
+      void ask(l.fromId, q);
     },
 
     fixWithAI(nodeId) {

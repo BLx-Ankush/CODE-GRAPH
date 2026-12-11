@@ -10,7 +10,7 @@ import { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { motion } from 'motion/react';
 import { NODE_SPRING, PROPOSED_SPRING } from '@/components/motion';
-import { AppWindow, ArrowLeftRight, Braces, ChevronRight, Cpu, Database, File, FileCode2, FileSpreadsheet, Folder, FunctionSquare, Globe, KeyRound, Layers, MessagesSquare, Monitor, Package, Plus, Table2, Zap } from 'lucide-react';
+import { AppWindow, ArrowLeftRight, Braces, Brain, ChevronRight, Cpu, Database, File, FileCode2, FileSpreadsheet, Folder, FunctionSquare, Globe, KeyRound, Layers, MessagesSquare, Monitor, Package, Plus, Server, Table2, Zap } from 'lucide-react';
 import type { CgNode } from '@/graph/layout';
 import { scopeKey } from '@/graph/layout';
 import { cls } from '@/lib/motion';
@@ -19,7 +19,7 @@ import { ConflictIndicator } from './ui';
 
 const ICON = { app: AppWindow, feature: Layers, folder: Folder, module: FileCode2, function: FunctionSquare, statement: Braces, more: Plus, frame: Layers };
 const RESOURCE_ICON: Record<string, typeof Package> = {
-  package: Package, database: Database, table: Table2, dataset: FileSpreadsheet, file: File, queue: MessagesSquare, topic: MessagesSquare, api: Globe, service: Globe,
+  package: Package, database: Database, table: Table2, dataset: FileSpreadsheet, file: File, queue: MessagesSquare, topic: MessagesSquare, api: Globe, service: Server, model: Brain,
   program: Cpu, transaction: ArrowLeftRight, screen: Monitor, cache: Zap, 'auth-provider': KeyRound,
 };
 const CHANGE = { added: 'New', modified: 'Modified', removed: 'Removal', existing: 'Context' } as const;

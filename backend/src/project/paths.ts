@@ -5,6 +5,7 @@ import type { SourceFile } from '../types.js';
 import { languageOf, LANGUAGES } from '../analysis/languages.js';
 import { isAnalyzablePath, isAnalyzed } from '../analysis/registry.js';
 import { notebookToPython } from '../analysis/python/notebook.js';
+import { maskSecrets } from '../analysis/frameworks/secrets.js';
 
 const EXCLUDED_DIRS = new Set(['node_modules', 'dist', 'build', 'out', '.git', '.svn', '.hg', 'coverage', 'brain', '.next', '.turbo', '.cache', '__checks__', '.vscode', '.idea', '.wrangler', '.vercel', '.netlify', '.svelte-kit', 'target', '__pycache__', '.venv', 'venv', '.tox', '.mypy_cache', '.pytest_cache', '.gradle']);
 /** Static or vendored script folders: copied as-is by bundlers, not part of the module graph. */
@@ -14,7 +15,7 @@ const ACCEPTED = /\.(ts|tsx|mts|cts)$/i;
 /** JavaScript sources are mapped (modules, functions, imports, calls) but only type-checked when the project opts in. */
 const SCRIPT = /\.(js|jsx|mjs|cjs)$/i;
 const MAX_SCRIPT_BYTES = 512 * 1024;
-const CONFIG = /(^|\/)(tsconfig[^/]*\.json|package\.json|codegraph\.json|requirements[^/]*\.txt|pyproject\.toml|pom\.xml|(build|settings)\.gradle(\.kts)?|[^/]+\.csd)$/i;
+const CONFIG = /(^|\/)(tsconfig[^/]*\.json|package\.json|codegraph\.json|requirements[^/]*\.txt|pyproject\.toml|\.python-version|setup\.cfg|pom\.xml|(build|settings)\.gradle(\.kts)?|[^/]+\.csd|(application|bootstrap)[^/]*\.(properties|ya?ml)|(docker-)?compose[^/]*\.ya?ml|[^/]+\.prisma|[^/]*mapper[^/]*\/[^/]+\.xml|[^/]+Mapper\.xml)$/i;
 const mib = (b: number) => `${Math.round(b / 1048576)} MiB`;
 
 export function normalizePath(raw: string): string {
@@ -45,6 +46,8 @@ const analyzedNames = () => LANGUAGES.filter((l) => isAnalyzed(l.id)).map((l) =>
 export interface FilteredInput {
   files: SourceFile[];
   skipped: { path: string; reason: string }[];
+  /** Files whose secret values were replaced before storage, and how many values each had. */
+  masked: { path: string; count: number }[];
 }
 
 export function filterInput(input: { path: string; content: string }[], stripRoot = false): FilteredInput {
@@ -57,6 +60,7 @@ export function filterInput(input: { path: string; content: string }[], stripRoo
   const seen = new Set<string>();
   const files: SourceFile[] = [];
   const skipped: { path: string; reason: string }[] = [];
+  const masked: { path: string; count: number }[] = [];
   let bytes = 0;
   for (const e of entries) {
     const key = e.path.toLowerCase();
@@ -80,6 +84,11 @@ export function filterInput(input: { path: string; content: string }[], stripRoo
       }
       e.content = script;
     }
+    const secret = maskSecrets(e.path, e.content);
+    if (secret.masked) {
+      e.content = secret.content;
+      masked.push({ path: e.path, count: secret.masked });
+    }
     bytes += Buffer.byteLength(e.content, 'utf8');
     files.push(e);
   }
@@ -90,7 +99,7 @@ export function filterInput(input: { path: string; content: string }[], stripRoo
     throw new ApiError(400, 'EMPTY_PROJECT', `The selection contains no source files CodeGraph can analyze (${analyzedNames()}).${found.length ? ` It has ${found.join(', ')}, which ${found.length === 1 ? 'has' : 'have'} no analyzer yet.` : ''}`);
   }
   files.sort((a, b) => (a.path < b.path ? -1 : 1));
-  return { files, skipped };
+  return { files, skipped, masked };
 }
 
 function stripCommonRoot(entries: SourceFile[]): SourceFile[] {

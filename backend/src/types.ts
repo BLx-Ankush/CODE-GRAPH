@@ -26,7 +26,16 @@ export type LanguageId =
   | 'proto';
 
 /** Things the code uses but does not contain: data stores, files, queues, remote services, programs outside the folder. */
-export type ResourceType = 'database' | 'table' | 'dataset' | 'file' | 'queue' | 'topic' | 'api' | 'program' | 'transaction' | 'screen' | 'cache' | 'auth-provider' | 'package' | 'service';
+export type ResourceType = 'database' | 'table' | 'dataset' | 'file' | 'queue' | 'topic' | 'api' | 'program' | 'transaction' | 'screen' | 'cache' | 'auth-provider' | 'package' | 'service' | 'model';
+
+/** An access rule on a route, handler or class: who may call it, and where the rule is written. */
+export interface SecurityRule {
+  rule: string;
+  /** The construct that states it, e.g. `@PreAuthorize`, `requestMatchers("/admin/**")`, `Depends(get_current_user)`. */
+  source: string;
+  span: Span | null;
+  confidence: Confidence;
+}
 
 export interface Span {
   path: string;
@@ -52,6 +61,14 @@ export interface NodeDetail {
   /** What the node is in its own language: class, method, program, paragraph, copybook, job, step, route... */
   role?: string;
   resourceType?: ResourceType;
+  /** The framework that gives the node its role or route, e.g. `Spring MVC`, `FastAPI`, `Django`, `NestJS`. */
+  framework?: string;
+  /** Who may call a route or handler. */
+  security?: SecurityRule[];
+  /** The product behind a resource: `PostgreSQL`, `Kafka`, `Redis`, `Hugging Face Hub`. */
+  technology?: string;
+  /** An HTTP endpoint the code calls but this folder does not serve. */
+  endpoint?: { method: string; path: string; host: string | null };
 }
 
 export interface GraphNode {
@@ -63,7 +80,7 @@ export interface GraphNode {
   detail?: NodeDetail;
 }
 
-export type EdgeKind = 'calls' | 'imports' | 'includes' | 'inherits' | 'reads' | 'writes' | 'executes' | 'sends' | 'receives' | 'requests';
+export type EdgeKind = 'calls' | 'imports' | 'includes' | 'inherits' | 'reads' | 'writes' | 'executes' | 'sends' | 'receives' | 'requests' | 'maps' | 'configures' | 'stored-in';
 
 /**
  * How an edge is known. `exact`: resolved by a compiler or stated explicitly in the source (an import, a call to a
@@ -190,6 +207,35 @@ export interface LanguageSummary {
   compiled: boolean;
 }
 
+/** A framework, library or platform the analysis recognized, with where it is first seen. */
+export interface FrameworkUse {
+  name: string;
+  category: 'web' | 'data' | 'messaging' | 'security' | 'cache' | 'http-client' | 'ml' | 'platform' | 'scheduling' | 'rpc';
+  language: LanguageId | null;
+  uses: number;
+  evidence: Span | null;
+}
+
+/**
+ * A connection between components written in different languages: an HTTP call matched to a route, two programs
+ * using the same table, queue, topic or file, or one program starting another.
+ */
+export interface CrossLink {
+  id: string;
+  kind: 'http' | 'table' | 'queue' | 'topic' | 'file' | 'dataset' | 'cache' | 'process' | 'rpc' | 'model';
+  fromId: string;
+  fromLanguage: LanguageId | null;
+  toId: string;
+  toLanguage: LanguageId | null;
+  /** The shared resource both sides use, when the link goes through one. */
+  viaId: string | null;
+  confidence: Confidence;
+  rule: string;
+  /** What the source says on each side, e.g. `axios.get('/api/v1/items/{id}')` → `@router.get("/{id}")`. */
+  evidence: string;
+  spans: Span[];
+}
+
 export interface Capabilities {
   analyze: boolean;
   navigate: boolean;
@@ -241,6 +287,9 @@ export interface Snapshot {
   dependencies?: DependencySummary;
   /** Absent on snapshots analyzed before language adapters existed (TypeScript and JavaScript only). */
   languages?: LanguageSummary[];
+  /** Absent on snapshots analyzed before the framework catalog existed. */
+  frameworks?: FrameworkUse[];
+  links?: CrossLink[];
 }
 
 export interface Requirement {

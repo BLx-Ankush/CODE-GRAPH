@@ -35,7 +35,7 @@ export const LANGUAGES: LanguageInfo[] = [
   { id: 'fortran', name: 'FORTRAN', extensions: ['.f', '.for', '.f77', '.f90', '.f95', '.f03', '.f08'], terms: { module: 'Program unit', function: 'Subroutine', statement: 'Statement' } },
   { id: 'pli', name: 'PL/I', extensions: ['.pli', '.pl1'], terms: { module: 'Program', function: 'Procedure', statement: 'Statement' } },
   { id: 'assembler', name: 'Assembler', extensions: ['.asm', '.mac', '.mlc', '.hlasm'], terms: { module: 'Program', function: 'Routine', statement: 'Instruction' } },
-  { id: 'sql', name: 'SQL', extensions: ['.sql', '.ddl'], terms: { module: 'Script', function: 'Statement', statement: 'Clause' } },
+  { id: 'sql', name: 'SQL', extensions: ['.sql', '.ddl'], terms: { module: 'Script', function: 'Statement', statement: 'Column' } },
   { id: 'proto', name: 'Protocol Buffers', extensions: ['.proto'], terms: { module: 'Definition', function: 'Service', statement: 'Field' } },
 ];
 
