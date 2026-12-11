@@ -7,7 +7,7 @@ import { computePositions } from '@/state/positions';
 import { classifyPrompt } from '@/state/prompt';
 import { computeConflicts } from './conflicts';
 import { explainNode } from './explain';
-import { aggregateFeatureEdges, aggregateModuleEdges, buildIndex, buildText, fileTree, healthText, moduleOf, narrowestNodeAt, type GraphIndex } from './model';
+import { aggregateFeatureEdges, aggregateModuleEdges, buildIndex, buildText, distinctLabels, fileTree, healthText, moduleOf, narrowestNodeAt, type GraphIndex } from './model';
 import { typeLabelOf } from './languages';
 import { autoLayout, buildLevel, placeNew, type Level, type LevelInput, type Scope } from './layout';
 import { overlaps, pack } from './pack';
@@ -220,6 +220,37 @@ describe('folder filter and tree', () => {
     expect(typeLabelOf(i, 'module:src/auth/auth.ts')).toBe('Module');
     expect(buildText('unchecked').pill).toBe('Not compiled');
     expect(buildText('passed').pill).toBe('Build passed');
+  });
+  it('tells same-named components apart by module, then type, then file', () => {
+    const s = structuredClone(healthy);
+    const mod = (path: string, label: string, role: string) => ({ id: `module:${path}`, kind: 'module' as const, label, parentId: 'feature:billing', span: null, detail: { path, role } });
+    const fn = (path: string, name: string, role = 'paragraph') => ({ id: `fn:${path}#${name}`, kind: 'function' as const, label: name, parentId: `module:${path}`, span: null, detail: { role } });
+    s.nodes.push(
+      { id: 'feature:billing', kind: 'feature', label: 'billing', parentId: 'app', span: null },
+      mod('app/cbl/COSGN00C.cbl', 'COSGN00C', 'cics-program'),
+      fn('app/cbl/COSGN00C.cbl', 'MAIN-PARA'),
+      fn('app/cbl/COSGN00C.cbl', 'PROCESS-ENTER-KEY'),
+      mod('app/cbl/COADM01C.cbl', 'COADM01C', 'cics-program'),
+      fn('app/cbl/COADM01C.cbl', 'RETURN-TO-PREV-SCREEN'),
+      mod('app/cbl/COMEN01C.cbl', 'COMEN01C', 'cics-program'),
+      fn('app/cbl/COMEN01C.cbl', 'RETURN-TO-PREV-SCREEN'),
+      mod('app/bms/COSGN00.bms', 'COSGN00', 'mapset'),
+      mod('app/cpy-bms/COSGN00.cpy', 'COSGN00', 'screen-copybook'),
+      mod('app/cbl/CBEXPORT.cbl', 'CBEXPORT', 'batch-program'),
+      mod('app/jcl/CBEXPORT.jcl', 'CBEXPORT', 'job'),
+      fn('app/jcl/CBEXPORT.jcl', 'CBEXPORT', 'job'),
+      mod('a/cbl/DUP.cbl', 'DUP', 'batch-program'),
+      mod('b/cbl/DUP.cbl', 'DUP', 'batch-program'),
+    );
+    const i = buildIndex(s);
+    const from = 'fn:app/cbl/COSGN00C.cbl#MAIN-PARA';
+    const deps = distinctLabels(i, ['fn:app/cbl/COSGN00C.cbl#PROCESS-ENTER-KEY', 'fn:app/cbl/COADM01C.cbl#RETURN-TO-PREV-SCREEN', 'fn:app/cbl/COMEN01C.cbl#RETURN-TO-PREV-SCREEN', 'module:app/bms/COSGN00.bms', 'module:app/cpy-bms/COSGN00.cpy'], from);
+    expect([...deps.values()]).toEqual(['PROCESS-ENTER-KEY', 'COADM01C · RETURN-TO-PREV-SCREEN', 'COMEN01C · RETURN-TO-PREV-SCREEN', 'COSGN00 (Mapset)', 'COSGN00 (Screen copybook)']);
+    const mods = distinctLabels(i, ['module:app/cbl/CBEXPORT.cbl', 'module:app/jcl/CBEXPORT.jcl', 'module:a/cbl/DUP.cbl', 'module:b/cbl/DUP.cbl', 'module:app/cbl/COADM01C.cbl']);
+    expect([...mods.values()]).toEqual(['CBEXPORT (Program)', 'CBEXPORT (Job)', 'DUP (a/cbl/DUP.cbl)', 'DUP (b/cbl/DUP.cbl)', 'COADM01C']);
+    expect(typeLabelOf(i, 'fn:app/jcl/CBEXPORT.jcl#CBEXPORT')).toBe('Job');
+    expect(typeLabelOf(i, 'module:app/cbl/COSGN00C.cbl')).toBe('CICS program');
+    expect(typeLabelOf(i, 'fn:app/cbl/COSGN00C.cbl#MAIN-PARA')).toBe('Paragraph');
   });
   it('keeps JavaScript sources, skips bundles, static and vendored scripts', () => {
     expect(shouldKeep('app/frontend/src/App.jsx')).toBe(true);

@@ -173,7 +173,7 @@ await step('Feature groups follow Maven and Gradle layouts and shared packages',
   assert.equal(m.nameFor(multi[2]).name, 'adservice');
   const other = new FeatureGroups({}, ['src/emailservice/email_server.py', 'app/cbl/COACTUPC.cbl', 'main.py'], (p) => languageOf(p)?.id ?? null);
   assert.equal(other.nameFor('src/emailservice/email_server.py').name, 'emailservice');
-  assert.equal(other.nameFor('app/cbl/COACTUPC.cbl').name, 'cbl');
+  assert.equal(other.nameFor('app/cbl/COACTUPC.cbl').name, 'app', 'member-type folders such as cbl are not features');
   assert.equal(other.nameFor('main.py').name, 'root');
   const declared = new FeatureGroups({ features: [{ name: 'Cards', paths: ['app/cbl'] }] }, [], (p) => languageOf(p)?.id ?? null);
   assert.equal(declared.nameFor('app/cbl/COCRDLIC.cbl').name, 'Cards', 'codegraph.json wins for every language');

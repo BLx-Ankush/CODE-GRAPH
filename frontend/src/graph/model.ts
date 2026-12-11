@@ -1,6 +1,7 @@
 // Pure helpers over one snapshot. Everything shown about issues, health and
 // coverage comes from the snapshot; this file only indexes and aggregates it.
 import type { Diagnostic, EdgeKind, GraphEdge, GraphNode, NodeHealth, Snapshot, Span } from '@/api/types';
+import { typeLabelOf } from './languages';
 
 export interface GraphIndex {
   snap: Snapshot;
@@ -321,4 +322,28 @@ export function qualifiedLabel(idx: GraphIndex, id: string): string {
     return m ? `${labelOf(idx, m)} · ${n.label}` : n.label;
   }
   return n.label;
+}
+
+/**
+ * Names for a list of components shown together. Seen from `fromId`, a function in another module
+ * carries its module's name; a name that still repeats carries its type, and then its file.
+ */
+export function distinctLabels(idx: GraphIndex, ids: string[], fromId?: string): Map<string, string> {
+  const home = fromId ? moduleOf(idx, fromId) : null;
+  const count = (m: Map<string, string>) => {
+    const c = new Map<string, number>();
+    for (const l of m.values()) c.set(l, (c.get(l) ?? 0) + 1);
+    return c;
+  };
+  const base = new Map(ids.map((id) => [id, fromId && idx.byId.get(id)?.kind === 'function' && moduleOf(idx, id) !== home ? qualifiedLabel(idx, id) : labelOf(idx, id)]));
+  const nb = count(base);
+  const typed = new Map([...base].map(([id, l]) => [id, nb.get(l)! > 1 ? `${l} (${typeLabelOf(idx, id)})` : l]));
+  const nt = count(typed);
+  return new Map(
+    [...typed].map(([id, l]) => {
+      if (nt.get(l)! < 2) return [id, l];
+      const n = idx.byId.get(id);
+      return [id, `${base.get(id)} (${n?.detail?.path ?? n?.span?.path ?? id})`];
+    }),
+  );
 }

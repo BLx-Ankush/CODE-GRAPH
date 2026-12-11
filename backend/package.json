@@ -15,6 +15,7 @@
     "verify:languages": "tsx scripts/verify-languages.ts",
     "verify:python": "tsx scripts/verify-python.ts",
     "verify:java": "tsx scripts/verify-java.ts",
+    "verify:mainframe": "tsx scripts/verify-mainframe.ts",
     "analyze:folder": "tsx scripts/analyze-folder.ts",
     "live:smoke": "tsx scripts/live-smoke.ts",
     "examples": "tsx scripts/export-examples.ts"

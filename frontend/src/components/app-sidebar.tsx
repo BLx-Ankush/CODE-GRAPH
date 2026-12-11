@@ -27,7 +27,7 @@ import {
   SidebarRail,
 } from '@/components/ui/sidebar';
 import type { ConflictInfo } from '@/graph/conflicts';
-import { buildText } from '@/graph/model';
+import { buildText, distinctLabels } from '@/graph/model';
 import type { GraphNode } from '@/api/types';
 import { useGlassPane } from '@/lib/glass/registry';
 import { cn } from '@/lib/utils';
@@ -107,7 +107,7 @@ function ProjectSwitcher() {
   );
 }
 
-function FeatureItem({ f, modules, active, activeModule, conflicts }: { f: GraphNode; modules: GraphNode[]; active: boolean; activeModule: string | null; conflicts: Map<string, ConflictInfo> }) {
+function FeatureItem({ f, modules, names, active, activeModule, conflicts }: { f: GraphNode; modules: GraphNode[]; names: Map<string, string>; active: boolean; activeModule: string | null; conflicts: Map<string, ConflictInfo> }) {
   const goTo = useStore((s) => s.goTo);
   const [open, setOpen] = useState<boolean | null>(null);
   const c = conflicts.get(f.id);
@@ -132,9 +132,9 @@ function FeatureItem({ f, modules, active, activeModule, conflicts }: { f: Graph
                 {shown.map((m) => (
                   <SidebarMenuSubItem key={m.id}>
                     <SidebarMenuSubButton asChild isActive={activeModule === m.id}>
-                      <button type="button" onClick={() => goTo(m.id)} title={m.label}>
+                      <button type="button" onClick={() => goTo(m.id)} title={m.detail?.path ?? m.label}>
                         <FileCode2 />
-                        <span className="truncate">{m.label}</span>
+                        <span className="truncate">{names.get(m.id) ?? m.label}</span>
                         <NavConflict c={conflicts.get(m.id)} />
                       </button>
                     </SidebarMenuSubButton>
@@ -168,6 +168,7 @@ function ArchitectureTree() {
     for (const f of idx.features) m.set(f.id, idx.modules.filter((x) => x.parentId === f.id));
     return m;
   }, [idx]);
+  const names = useMemo(() => new Map([...byFeature.values()].flatMap((list) => [...distinctLabels(idx, list.map((x) => x.id))])), [idx, byFeature]);
   const moduleId = scope.level === 'module' || scope.level === 'function' ? scope.moduleId : null;
   const featureId = scope.level === 'feature' ? scope.featureId : moduleId ? (idx.byId.get(moduleId)?.parentId ?? null) : null;
   const app = idx.snap.nodes.find((n) => n.kind === 'application');
@@ -183,7 +184,7 @@ function ArchitectureTree() {
           </SidebarMenuButton>
         </SidebarMenuItem>
         {idx.features.map((f) => (
-          <FeatureItem key={f.id} f={f} modules={byFeature.get(f.id) ?? []} active={featureId === f.id} activeModule={featureId === f.id ? moduleId : null} conflicts={conflicts} />
+          <FeatureItem key={f.id} f={f} modules={byFeature.get(f.id) ?? []} names={names} active={featureId === f.id} activeModule={featureId === f.id ? moduleId : null} conflicts={conflicts} />
         ))}
       </SidebarMenu>
     </SidebarGroup>

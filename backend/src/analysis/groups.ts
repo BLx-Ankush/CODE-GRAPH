@@ -8,6 +8,9 @@ import type { Manifest } from './adapter.js';
 const SOURCE_ROOTS = new Set(['src', 'lib', 'app', 'source']);
 const JVM = new Set<LanguageId>(['java', 'kotlin', 'scala']);
 const JVM_SOURCE_DIRS = new Set(['java', 'kotlin', 'scala', 'groovy']);
+const MAINFRAME = new Set<LanguageId>(['cobol', 'jcl', 'bms', 'pli', 'assembler']);
+/** Mainframe libraries are usually split by member type; those folders say nothing about what the code does. */
+const TYPE_FOLDERS = new Set(['cbl', 'cob', 'cobol', 'cpy', 'copy', 'copybook', 'copybooks', 'copylib', 'cpy-bms', 'jcl', 'proc', 'procs', 'proclib', 'prc', 'bms', 'maps', 'maclib', 'ctl', 'cntl', 'csd', 'asm', 'dcl', 'dclgen', 'ddl', 'sql', 'include', 'src', 'source', 'ims', 'pli', 'scheduler', 'catlg', 'data']);
 
 /** `<module>/src/main/java/<package…>/File.java` → the build-module prefix and the package folders, or null. */
 function jvmLayout(parts: string[]): { prefix: string[]; pkg: string[] } | null {
@@ -66,6 +69,10 @@ export class FeatureGroups {
         if (rest.length) return { name: rest[0] };
         return { name: common[common.length - 1] ?? 'root' };
       }
+    }
+    if (lang && MAINFRAME.has(lang)) {
+      const dirs = parts.slice(0, -1).filter((d) => !TYPE_FOLDERS.has(d.toLowerCase()));
+      return { name: (dirs.length > 1 && SOURCE_ROOTS.has(dirs[0]) ? dirs[1] : dirs[0]) ?? 'root' };
     }
     const segs = SOURCE_ROOTS.has(parts[0]) && parts.length > 1 ? parts.slice(1) : parts;
     return { name: segs.length > 1 ? segs[0] : 'root' };

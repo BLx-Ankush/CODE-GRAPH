@@ -6,10 +6,11 @@ import type { LanguageAdapter } from './adapter.js';
 import { languageOf } from './languages.js';
 import { pythonAdapter } from './python/adapter.js';
 import { javaAdapter } from './java/adapter.js';
+import { mainframeAdapter } from './mainframe/adapter.js';
 
 export const TS_LANGUAGES: LanguageId[] = ['typescript', 'javascript'];
 
-const adapters: LanguageAdapter[] = [javaAdapter, pythonAdapter];
+const adapters: LanguageAdapter[] = [mainframeAdapter, javaAdapter, pythonAdapter];
 
 /** Adds an adapter (later registrations win for the same language). Returns a function that removes it again. */
 export function registerAdapter(a: LanguageAdapter): () => void {

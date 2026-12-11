@@ -22,7 +22,7 @@ export const LANGUAGES: Record<LanguageId, Info> = {
   javascript: { name: 'JavaScript', extensions: ['.js', '.jsx', '.mjs', '.cjs'], terms: T('Module', 'Function') },
   java: { name: 'Java', extensions: ['.java'], terms: T('Class', 'Method') },
   python: { name: 'Python', extensions: ['.py', '.pyw', '.ipynb'], terms: T('Module', 'Function') },
-  cobol: { name: 'COBOL', extensions: ['.cbl', '.cob', '.cobol', '.cpy', '.cpb', '.copy'], terms: T('Program', 'Paragraph') },
+  cobol: { name: 'COBOL', extensions: ['.cbl', '.cob', '.cobol', '.cpy', '.cpb', '.copy', '.dcl'], terms: T('Program', 'Paragraph') },
   jcl: { name: 'JCL', extensions: ['.jcl', '.prc', '.proc'], terms: T('Job', 'Step') },
   bms: { name: 'CICS BMS', extensions: ['.bms'], terms: T('Mapset', 'Map', 'Field') },
   kotlin: { name: 'Kotlin', extensions: ['.kt', '.kts'], terms: T('File', 'Function') },
@@ -73,6 +73,14 @@ const RESOURCE: Record<string, string> = {
   program: 'External program', transaction: 'Transaction', screen: 'Screen', cache: 'Cache', 'auth-provider': 'Identity provider', package: 'Package', service: 'Service',
 };
 
+/** Roles whose name is more exact than the language's level term. */
+const ROLE: Record<string, string> = {
+  copybook: 'Copybook', 'procedure-copybook': 'Copybook', 'screen-copybook': 'Screen copybook', 'cics-program': 'CICS program', section: 'Section',
+  job: 'Job', proc: 'Procedure', 'instream-proc': 'In-stream procedure', step: 'Step', mapset: 'Mapset', map: 'Map',
+  interface: 'Interface', enum: 'Enum', record: 'Record', annotation: 'Annotation',
+  notebook: 'Notebook', package: 'Package', cell: 'Cell', method: 'Method',
+};
+
 /** What to call a node in its own language: "Class", "Paragraph", "Job", "Table"… */
 export function typeLabelOf(idx: GraphIndex, id: string, fallback?: string): string {
   const n = idx.byId.get(id);
@@ -80,6 +88,7 @@ export function typeLabelOf(idx: GraphIndex, id: string, fallback?: string): str
   if (n.kind === 'resource') return RESOURCE[n.detail?.resourceType ?? ''] ?? 'External system';
   if (n.kind === 'application') return 'Application';
   if (n.kind === 'feature') return n.detail?.role === 'external' ? 'External systems' : 'Feature';
+  if ((n.kind === 'module' || n.kind === 'function') && n.detail?.role && ROLE[n.detail.role]) return ROLE[n.detail.role];
   const t = termsFor(languageOfNode(idx, id));
   return n.kind === 'module' ? t.module : n.kind === 'function' ? t.function : t.statement;
 }

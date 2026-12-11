@@ -5,7 +5,7 @@ import type { SourceFile } from './types';
 import { languageOfPath } from '@/graph/languages';
 
 export const SKIP = /(^|\/)(node_modules|dist|build|out|\.git|\.svn|\.hg|coverage|brain|\.next|\.turbo|\.cache|__checks__|\.vscode|\.idea|\.wrangler|\.vercel|\.netlify|\.svelte-kit|target|__pycache__|\.venv|venv|\.tox|\.mypy_cache|\.pytest_cache|\.gradle)\//;
-const PROJECT_FILES = /(^|\/)((tsconfig[^/]*|package|codegraph)\.json|requirements[^/]*\.txt|pyproject\.toml|pom\.xml|(build|settings)\.gradle(\.kts)?)$/;
+const PROJECT_FILES = /(^|\/)((tsconfig[^/]*|package|codegraph)\.json|requirements[^/]*\.txt|pyproject\.toml|pom\.xml|(build|settings)\.gradle(\.kts)?|[^/]+\.csd)$/i;
 const SECRET = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|pfx)|id_rsa.*|\.npmrc)$/i;
 /** JavaScript is kept unless it is minified, vendored or copied as a static asset. */
 const SCRIPT = /\.(js|jsx|mjs|cjs)$/i;

@@ -14,7 +14,7 @@ const ACCEPTED = /\.(ts|tsx|mts|cts)$/i;
 /** JavaScript sources are mapped (modules, functions, imports, calls) but only type-checked when the project opts in. */
 const SCRIPT = /\.(js|jsx|mjs|cjs)$/i;
 const MAX_SCRIPT_BYTES = 512 * 1024;
-const CONFIG = /(^|\/)(tsconfig[^/]*\.json|package\.json|codegraph\.json|requirements[^/]*\.txt|pyproject\.toml|pom\.xml|(build|settings)\.gradle(\.kts)?)$/i;
+const CONFIG = /(^|\/)(tsconfig[^/]*\.json|package\.json|codegraph\.json|requirements[^/]*\.txt|pyproject\.toml|pom\.xml|(build|settings)\.gradle(\.kts)?|[^/]+\.csd)$/i;
 const mib = (b: number) => `${Math.round(b / 1048576)} MiB`;
 
 export function normalizePath(raw: string): string {

@@ -7,7 +7,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, Code2, FileCode2, FunctionSquare, Layers, X } from 'lucide-react';
 import type { GraphNode } from '@/api/types';
 import { explainNode } from '@/graph/explain';
-import { labelOf, modulesInFeature, neighborsOf, qualifiedLabel, spanText } from '@/graph/model';
+import { distinctLabels, labelOf, modulesInFeature, neighborsOf, qualifiedLabel, spanText } from '@/graph/model';
 import { typeLabelOf } from '@/graph/languages';
 import { cls } from '@/lib/motion';
 import type { FocusView } from '@/state/useFocusPlan';
@@ -36,6 +36,7 @@ function useModuleFacts(id: string) {
 function InterfaceAndDeps({ id }: { id: string }) {
   const idx = useStore((s) => s.idx)!;
   const f = useModuleFacts(id);
+  const names = useMemo(() => (f ? distinctLabels(idx, [...f.callers, ...f.callees], id) : new Map<string, string>()), [idx, f, id]);
   if (!f || f.empty) return null;
   const shown = f.exports.slice(0, 6);
   return (
@@ -72,7 +73,7 @@ function InterfaceAndDeps({ id }: { id: string }) {
                 <span className="cg-deps__dir">Used by</span>
                 <div className="cg-flows">
                   {f.callers.map((c) => (
-                    <NodeChip key={c} id={c} label={labelOf(idx, c)} title={`Go to ${qualifiedLabel(idx, c)}`} />
+                    <NodeChip key={c} id={c} label={names.get(c) ?? labelOf(idx, c)} title={`Go to ${qualifiedLabel(idx, c)}`} />
                   ))}
                 </div>
               </div>
@@ -82,7 +83,7 @@ function InterfaceAndDeps({ id }: { id: string }) {
                 <span className="cg-deps__dir">Uses</span>
                 <div className="cg-flows">
                   {f.callees.map((c) => (
-                    <NodeChip key={c} id={c} label={labelOf(idx, c)} title={`Go to ${qualifiedLabel(idx, c)}`} />
+                    <NodeChip key={c} id={c} label={names.get(c) ?? labelOf(idx, c)} title={`Go to ${qualifiedLabel(idx, c)}`} />
                   ))}
                 </div>
               </div>
@@ -99,6 +100,7 @@ function ModuleRollup({ id }: { id: string }) {
   const conflicts = useStore((s) => s.conflicts);
   const goTo = useStore((s) => s.goTo);
   const modules = modulesInFeature(idx, id);
+  const names = useMemo(() => distinctLabels(idx, modulesInFeature(idx, id).map((m) => m.id)), [idx, id]);
   if (!modules.length) return null;
   const flagged = modules.filter((m) => conflicts.get(m.id)?.kind).length;
   return (
@@ -112,7 +114,7 @@ function ModuleRollup({ id }: { id: string }) {
           <li key={m.id}>
             <button type="button" className="cg-rollup__row" onClick={() => goTo(m.id)} {...peekHandlers(m.id)}>
               <FileCode2 size={13} aria-hidden="true" />
-              <span className="cg-rollup__name">{m.label}</span>
+              <span className="cg-rollup__name">{names.get(m.id) ?? m.label}</span>
               <HealthBadge conflict={conflicts.get(m.id)} health={idx.snap.health[m.id]} />
             </button>
           </li>
