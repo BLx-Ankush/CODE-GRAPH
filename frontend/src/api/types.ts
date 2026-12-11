@@ -45,7 +45,9 @@ export interface NodeDetail {
   signature?: string;
   description?: string;
   /** Where `description` comes from; absent means codegraph.json. */
-  descriptionSource?: 'manifest' | 'docstring' | 'comment';
+  descriptionSource?: 'manifest' | 'docstring' | 'javadoc' | 'comment';
+  /** HTTP route a handler serves, e.g. `GET /owners/{ownerId}`. */
+  route?: string;
   contentHash?: string;
   path?: string;
   /** Source language of a module and everything inside it. */

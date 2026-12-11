@@ -2231,6 +2231,9 @@ body.is-resizing-x {
 .cg-statusbar__build.is-warning {
   color: #fcd34d;
 }
+.cg-statusbar__build.is-neutral {
+  color: #a1a1aa;
+}
 .cg-term__badge.is-pulse {
   animation: cg-badge-pulse 1.6s var(--cg-ease-out) 3;
 }

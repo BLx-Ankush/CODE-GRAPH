@@ -72,7 +72,7 @@ const RUBY = [
 await step('Unanalyzed languages are imported, listed and reported, never dropped silently', async () => {
   const r = await importFiles('mixed', [
     tsFile('src/api/server.ts', 'export function start() {\n  return 1;\n}\n'),
-    { path: 'src/billing/Invoice.java', content: 'class Invoice {}\n' },
+    { path: 'src/billing/Invoice.cs', content: 'class Invoice {}\n' },
     { path: 'src/ship/ship.go', content: 'package ship\n' },
     { path: 'src/ship/rates.go', content: 'package ship\n' },
     { path: 'README.md', content: '# hi' },
@@ -82,7 +82,7 @@ await step('Unanalyzed languages are imported, listed and reported, never droppe
   assert.ok(s.files.some((f: any) => f.path === 'src/ship/ship.go'), 'Go file kept for the file tree');
   assert.ok(!s.files.some((f: any) => f.path === 'README.md'), 'docs are not source');
   const reason = s.coverage.reasons.find((x: string) => x.startsWith('Not analyzed'));
-  assert.ok(reason && reason.includes('2 Go') && reason.includes('1 Java'), JSON.stringify(s.coverage.reasons));
+  assert.ok(reason && reason.includes('2 Go') && reason.includes('1 C#'), JSON.stringify(s.coverage.reasons));
   assert.equal(s.coverage.status, 'partial');
   assert.equal(s.buildStatus, 'partial', 'TypeScript compiled, the rest did not');
   const langs = Object.fromEntries(s.languages.map((l: any) => [l.id, l]));

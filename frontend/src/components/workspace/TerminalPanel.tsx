@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { SegmentedBar } from '@openuidev/react-ui';
 import { ChevronDown, ChevronRight, ChevronUp, Eraser, Square } from 'lucide-react';
 import type { Check, Diagnostic } from '@/api/types';
-import { evidenceSource, labelOf, spanText } from '@/graph/model';
+import { buildText, evidenceSource, labelOf, spanText } from '@/graph/model';
 import { LayoutGroup } from 'motion/react';
 import { SegPill, useAutoScroll } from '@/components/motion';
 import { resolveTerminal } from '@/state/focusPolicy';
@@ -379,9 +379,9 @@ export function TerminalPanel() {
     <section className={cls('cg-term', !open && 'is-collapsed', mode.mode === 'bar' && 'is-bar')} aria-label="Terminal and output" data-testid="terminal" data-mode={mode.mode}>
       <header className="cg-term__bar">
         {mode.mode === 'bar' && build && (
-          <span className={cls('cg-statusbar__build', build === 'failed' ? 'is-danger' : build === 'partial' ? 'is-warning' : 'is-ok')} data-testid="status-build">
-            <StatusDot tone={build === 'failed' ? 'danger' : build === 'partial' ? 'warning' : 'success'} />
-            {build === 'failed' ? 'Build failed' : build === 'partial' ? 'Build partial' : 'Build passed'}
+          <span className={cls('cg-statusbar__build', buildText(build).cls)} data-testid="status-build">
+            <StatusDot tone={buildText(build).tone} />
+            {buildText(build).pill}
           </span>
         )}
         <LayoutGroup id="terminal-tabs">

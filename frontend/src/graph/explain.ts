@@ -60,11 +60,11 @@ export function explainNode(idx: GraphIndex, nodeId: string, c: ConflictInfo | u
   const t = target ? idx.byId.get(target) : undefined;
 
   // What is intended: only from declared responsibilities, signatures, tests and recorded requirements.
-  if (n?.detail?.description) intended.push({ text: n.detail.description, source: n.detail.descriptionSource === 'docstring' ? 'Docstring' : n.detail.descriptionSource === 'comment' ? 'Header comment' : 'Declared responsibility (codegraph.json)' });
+  if (n?.detail?.description) intended.push({ text: n.detail.description, source: n.detail.descriptionSource === 'docstring' ? 'Docstring' : n.detail.descriptionSource === 'javadoc' ? 'Javadoc' : n.detail.descriptionSource === 'comment' ? 'Header comment' : 'Declared responsibility (codegraph.json)' });
   if (t && t !== n && t.detail?.signature) intended.push({ text: t.detail.signature, source: `Declared signature of ${t.label}` });
   if (n?.detail?.signature) intended.push({ text: n.detail.signature, source: 'Declared signature' });
   const mod = moduleOf(idx, nodeId);
-  if (n?.kind !== 'module' && mod && idx.byId.get(mod)?.detail?.description) intended.push({ text: idx.byId.get(mod)!.detail!.description!, source: idx.byId.get(mod)!.detail!.descriptionSource === 'docstring' ? `Docstring of ${labelOf(idx, mod)}` : `Responsibility of ${labelOf(idx, mod)} (codegraph.json)` });
+  if (n?.kind !== 'module' && mod && idx.byId.get(mod)?.detail?.description) intended.push({ text: idx.byId.get(mod)!.detail!.description!, source: idx.byId.get(mod)!.detail!.descriptionSource === 'docstring' ? `Docstring of ${labelOf(idx, mod)}` : idx.byId.get(mod)!.detail!.descriptionSource === 'javadoc' ? `Javadoc of ${labelOf(idx, mod)}` : `Responsibility of ${labelOf(idx, mod)} (codegraph.json)` });
   for (const ch of conflict.checks.slice(0, 6)) {
     if (ch.name.endsWith('#skipped') || /skipped/i.test(ch.id.split('#')[1] ?? '')) continue;
     intended.push({ text: ch.name, source: `Behavior check · ${ch.status}`, tone: ch.status === 'passed' ? 'success' : ch.status === 'failed' ? 'danger' : 'neutral' });
