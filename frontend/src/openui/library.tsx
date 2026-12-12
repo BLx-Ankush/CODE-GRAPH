@@ -13,12 +13,17 @@ import { AIChatPanel } from '@/components/workspace/AIChatPanel';
 import { ArchitectureCanvas } from '@/components/workspace/ArchitectureCanvas';
 import { BuildActivityPanel } from '@/components/workspace/BuildActivityPanel';
 import { BuildReviewPanel } from '@/components/workspace/BuildReviewPanel';
+import { FlowView } from '@/components/workspace/FlowView';
 import { FileStructureSidebar } from '@/components/workspace/FileStructureSidebar';
 import { ProjectHeader } from '@/components/workspace/ProjectHeader';
 import { SourceCodeViewer } from '@/components/workspace/SourceCodeViewer';
 import { TerminalPanel } from '@/components/workspace/TerminalPanel';
 import { WorkspaceLayout } from '@/components/workspace/WorkspaceLayout';
-import type { JobKind } from '@/state/store';
+import { useStore, type JobKind } from '@/state/store';
+
+function StageFlow() {
+  return useStore((s) => s.stageView) === 'flow' ? <FlowView /> : null;
+}
 
 // Each component needs its own schema object: OpenUI names the schema after its component.
 const none = () => z.object({});
@@ -27,7 +32,12 @@ const leaf = (name: string, description: string, render: () => React.ReactNode) 
 const Entry = leaf('EntryScreen', 'Entry: open a project folder (any recognized language) or the Shop sample; live-service status and import feedback.', () => <EntryScreen />);
 const Header = leaf('ProjectHeader', 'Compact header: file-structure toggle, project, revision, build and data-source status, Run analysis, project actions.', () => <ProjectHeader />);
 const Sidebar = leaf('FileStructureSidebar', 'Collapsible project file tree with search, problem and change markers; selecting a file selects its module.', () => <FileStructureSidebar />);
-const Canvas = leaf('ArchitectureCanvas', 'Architectural flow canvas: application, feature, module, function and statement levels with question-mark conflict indicators.', () => <ArchitectureCanvas />);
+const Canvas = leaf('ArchitectureCanvas', 'Architectural flow canvas: application, feature, module, function and statement levels with question-mark conflict indicators.', () => (
+  <div className="cg-stagecanvas">
+    <ArchitectureCanvas />
+    <StageFlow />
+  </div>
+));
 const Source = leaf('SourceCodeViewer', 'Inspector dock: mounts the feature summary, module focus, conflict triage or IDE source viewer the current focus needs, or nothing.', () => <SourceCodeViewer />);
 const Terminal = leaf('TerminalPanel', 'Terminal, Output, Problems and Tests from real requests, compiler output and check results.', () => <TerminalPanel />);
 const Activity = leaf('BuildActivityPanel', 'Live build activity timeline of observed Builder events, options, prediction and review actions.', () => <BuildActivityPanel />);

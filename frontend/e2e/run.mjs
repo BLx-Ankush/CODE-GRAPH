@@ -741,6 +741,36 @@ async function runExample() {
     return drillToStatement({ featureId: 'feature:Identity', moduleId: 'module:src/auth/auth.ts', functionId: 'fn:src/auth/auth.ts#requireUser', statementId: 'stmt:src/auth/auth.ts#requireUser/0', path: 'src/auth/auth.ts', line: 46, mark: 'verifySession' });
   });
   await check('Keyboard: nodes, ? popover, Escape', () => keyboard({ featureId: 'feature:Identity', moduleId: 'module:src/auth/auth.ts' }));
+  await check('Flow tab: inputs, outputs and a simulation for a module, a function and a line', async () => {
+    const sel = (id) => page.evaluate((i) => window.__cg.getState().selectNode(i), id);
+    const scope = () => page.getByTestId('flow-view').getAttribute('data-scope');
+    await sel('module:src/auth/auth.ts');
+    await page.getByTestId('stage-flow').click();
+    await page.getByTestId('flow-view').waitFor();
+    assert((await scope()) === 'module', 'module scope');
+    const units = await page.getByTestId('flow-unit').count();
+    assert(units >= 2, `units ${units}`);
+    await page.getByTestId('flow-interface').waitFor();
+    const rows = await page.getByTestId('flow-row').count();
+    assert(rows >= 1, 'no input or output rows');
+    await page.getByTestId('flow-simulate').click();
+    await page.getByTestId('sim-now').waitFor();
+    await page.getByTestId('sim-pause').click();
+    const count = (await page.getByTestId('sim-count').textContent()).trim();
+    assert(!count.startsWith('0 /'), `count ${count}`);
+    await page.getByTestId('sim-step').click();
+    assert((await page.getByTestId('flow-checks').locator('li').count()) >= 2, 'contract checks missing');
+    await shot('flow-module');
+    await sel('fn:src/auth/auth.ts#requireUser');
+    await page.waitForFunction(() => document.querySelector('[data-testid=flow-view]')?.getAttribute('data-scope') === 'function');
+    await page.getByTestId('flow-lines').click();
+    assert((await page.locator('[data-testid=flow-unit][data-id^="stmt:"]').count()) >= 1, 'no code lines when Code lines is on');
+    await sel('stmt:src/auth/auth.ts#requireUser/0');
+    await page.waitForFunction(() => document.querySelector('[data-testid=flow-view]')?.getAttribute('data-scope') === 'statement');
+    await page.getByTestId('flow-view').getByTestId('stage-map').click();
+    assert((await page.getByTestId('flow-view').count()) === 0, 'flow still showing on the map');
+    return `module: ${units} components, ${rows} rows, simulation at ${count}; function, code lines and line scopes follow the selection; Map restores`;
+  });
 
   await newPage('source=example');
   await check('Imported example: partial coverage is not a conflict', async () => {

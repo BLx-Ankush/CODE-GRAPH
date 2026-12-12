@@ -5,6 +5,7 @@
 // moves a node. The camera only moves on explicit requests (navigation, fit,
 // reset, auto-arrange), never on selection, chat or build updates.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { StageSwitch } from './FlowView';
 import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow, type NodeChangeset, type Viewport } from '@xyflow/react';
 import { CornerLeftUp, Focus, LayoutGrid, Maximize, Minus, Plus, Undo2, X } from 'lucide-react';
 import { SegPill, travel } from '@/components/motion';
@@ -116,6 +117,7 @@ function Toolbar({ level, onFit, onArrange, onReset, hasManual }: { level: Level
   ];
   return (
     <div className="cg-toolbar glass-hud" role="toolbar" aria-label="Canvas controls">
+      <StageSwitch />
       {build && (build.options.length > 0 || build.preview) && build.status !== 'integrated' && build.status !== 'rejected' && (
         <div className="cg-seg cg-seg--sm has-pill" role="group" aria-label="Graph version" data-testid="view-toggle">
           <button type="button" aria-pressed={patchView === 'current'} onClick={() => setPatchView('current')} title="The committed graph">

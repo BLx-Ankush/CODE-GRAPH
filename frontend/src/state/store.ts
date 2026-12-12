@@ -153,6 +153,10 @@ interface State {
   terminal: TermLine[];
   sizes: { ai: number; terminal: number; activity: number };
   aiOpen: boolean;
+  /** What the stage shows for the selection: the architecture map or its flow (inputs, outputs, simulation). */
+  stageView: 'map' | 'flow';
+  /** In the flow view the inspector dock stays hidden unless this is on or a source is open, so the flow keeps the room. */
+  flowInspector: boolean;
 }
 
 interface Actions {
@@ -226,6 +230,8 @@ interface Actions {
   stopRequest(lineId: number): void;
   setSizes(patch: Partial<State['sizes']>): void;
   setAiOpen(open: boolean): void;
+  setStageView(view: 'map' | 'flow'): void;
+  setFlowInspector(on: boolean): void;
   setFocusScope(scope: FocusScope): void;
   /** Closes (true) or reopens (false) the inspector dock for the current selection. */
   dismissDock(on: boolean): void;
@@ -614,6 +620,8 @@ export const useStore = create<Store>()((set, get) => {
     terminal: [],
     sizes: loadSizes(),
     aiOpen: true,
+    stageView: 'map',
+    flowInspector: false,
 
     async init() {
       // React StrictMode runs mount effects twice in development; connect once.
@@ -1344,6 +1352,14 @@ export const useStore = create<Store>()((set, get) => {
 
     setAiOpen(open) {
       set({ aiOpen: open });
+    },
+
+    setStageView(view) {
+      set({ stageView: view, announce: view === 'flow' ? 'Flow view' : 'Architecture map' });
+    },
+
+    setFlowInspector(on) {
+      set({ flowInspector: on });
     },
 
     setFocusScope(scope) {

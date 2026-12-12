@@ -926,6 +926,10 @@ input {
 }
 /* Frames: only the header grabs the pointer, so the body lets the canvas pan and the members stay clickable. */
 .cg-canvas .react-flow__node.cg-rf-frame {
+  pointer-events: none !important;
+}
+.cg-canvas .react-flow__node.cg-rf-frame .cg-frame,
+.cg-canvas .react-flow__node.cg-rf-frame .cg-frame__head {
   pointer-events: none;
 }
 .cg-canvas .react-flow__node.cg-rf-frame .cg-frame__head {
