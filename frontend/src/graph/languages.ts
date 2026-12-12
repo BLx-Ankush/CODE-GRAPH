@@ -90,10 +90,11 @@ const ROLE: Record<string, string> = {
 export function typeLabelOf(idx: GraphIndex, id: string, fallback?: string): string {
   const n = idx.byId.get(id);
   if (!n) return fallback ?? 'Component';
-  if (n.kind === 'resource') return RESOURCE[n.detail?.resourceType ?? ''] ?? 'External system';
+  if (n.kind === 'resource') return (Object.hasOwn(RESOURCE, n.detail?.resourceType ?? '') ? RESOURCE[n.detail!.resourceType!] : undefined) ?? 'External system';
   if (n.kind === 'application') return 'Application';
   if (n.kind === 'feature') return n.detail?.role === 'external' ? 'External systems' : 'Feature';
-  if ((n.kind === 'module' || n.kind === 'function') && n.detail?.role && ROLE[n.detail.role]) return ROLE[n.detail.role];
+  // Own keys only: a Java role named `constructor` must not resolve to Object.prototype.constructor.
+  if ((n.kind === 'module' || n.kind === 'function') && n.detail?.role && Object.hasOwn(ROLE, n.detail.role)) return ROLE[n.detail.role];
   const t = termsFor(languageOfNode(idx, id));
   return n.kind === 'module' ? t.module : n.kind === 'function' ? t.function : t.statement;
 }

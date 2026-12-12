@@ -17,6 +17,8 @@ import { SegPill, useAutoScroll } from '@/components/motion';
 import { resolveTerminal } from '@/state/focusPolicy';
 import { cls } from '@/lib/motion';
 import { useActiveBuild, useStore, type TerminalTab } from '@/state/store';
+import { securityIndex } from '@/graph/security';
+import { SecurityPanel } from './SecurityPanel';
 import { StatusDot, roveKeys } from './ui';
 
 const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
@@ -426,6 +428,7 @@ export function TerminalPanel() {
   const snap = useStore((s) => s.snapshot);
   const b = useActiveBuild();
   const logLength = useStore((s) => s.terminal.length);
+  const sec = useStore((s) => (s.idx ? securityIndex(s.idx) : null));
   // The request log follows new requests (unless the reader scrolled up).
   const bodyRef = useAutoScroll(`${tab}:${logLength}`, tab === 'terminal');
   const counts = useMemo(() => {
@@ -446,6 +449,14 @@ export function TerminalPanel() {
       title: `${counts.issues} error${counts.issues === 1 ? '' : 's'} and warnings${counts.notes ? `, ${plural(counts.notes, 'coverage note')}` : ''}`,
     },
     { id: 'tests', label: 'Tests', badge: counts.failed ? `${counts.failed} failed` : counts.tests ? `${counts.passed}/${counts.tests}` : '0', tone: counts.failed ? 'danger' : undefined, title: `${counts.passed} of ${counts.tests} checks passed` },
+    {
+      id: 'security',
+      label: 'Security',
+      badge: String(sec?.entries.length ?? 0),
+      tone: sec?.entries.some((e) => e.review) ? 'warning' : undefined,
+      extra: sec?.entries.some((e) => e.review) ? `${sec.entries.filter((e) => e.review).length} review` : undefined,
+      title: 'Entry points and their access rules, review flags, identity components and masked keys',
+    },
     { id: 'links', label: 'Connections', badge: String(snap?.links?.length ?? 0), title: 'Connections between languages and services: HTTP calls matched to routes, shared tables, queues, topics and files, started programs' },
   ];
   const mode = resolveTerminal(open, counts.issues);
@@ -507,6 +518,7 @@ export function TerminalPanel() {
           {tab === 'problems' && <Problems />}
           {tab === 'tests' && <Tests />}
         {tab === 'links' && <Connections />}
+        {tab === 'security' && <SecurityPanel />}
         </div>
       )}
     </section>

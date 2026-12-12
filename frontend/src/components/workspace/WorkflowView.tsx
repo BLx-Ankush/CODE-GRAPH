@@ -11,6 +11,12 @@ import { spanText } from '@/graph/model';
 import { cls, useReducedMotion } from '@/lib/motion';
 import { scopeNode, useStore } from '@/state/store';
 import { StageSwitch } from './FlowView';
+import { securityIndex, type AccessState } from '@/graph/security';
+import { ACCESS_TEXT } from '@/graph/security';
+import { AccessBadge } from './SecurityPanel';
+
+/** The route behind a node or an HTTP input, for its access badge. */
+const routeOf = (id: string, refId: string | null) => (id.startsWith('in:route:') ? id.slice('in:route:'.length) : id.startsWith('out:resp:') ? id.slice('out:resp:'.length) : refId);
 
 type Phase = 'idle' | 'on' | 'off' | 'dim' | 'active' | WfStatus;
 type Picked = { kind: 'node' | 'io' | 'party'; id: string } | null;
@@ -59,10 +65,12 @@ interface NodeData extends Record<string, unknown> {
   h: number;
   phase: Phase;
   picked: boolean;
+  access: AccessState | null;
+  review: boolean;
   onToggle: (key: string) => void;
 }
 const WfNodeView = memo(function WfNodeView({ data }: NodeProps<Node<NodeData>>) {
-  const { node: n, w, h, phase, picked, onToggle } = data;
+  const { node: n, w, h, phase, picked, onToggle, access, review } = data;
   return (
     <div className={cls('cg-wfn', `is-${n.shape}`, `ph-${phase}`, issueClass(n.issue), n.depth > 0 && 'is-inner', picked && 'is-picked')} style={{ width: w, height: h }} data-testid="wf-node" data-shape={n.shape} data-id={n.id} title={n.label}>
       <Handles />
@@ -71,6 +79,7 @@ const WfNodeView = memo(function WfNodeView({ data }: NodeProps<Node<NodeData>>)
         {n.within && <span className="cg-wfn__within">in {n.within}</span>}
         <strong className="cg-wfn__label">{n.shape === 'start' || n.shape === 'end' || n.shape === 'error' ? n.label : clip(n.label, n.shape === 'decision' ? 48 : 70)}</strong>
         {n.sub && <span className="cg-wfn__sub">{clip(n.sub, 60)}</span>}
+        {access && <AccessBadge state={access} review={review} />}
         {n.issue && (
           <span className="cg-wfn__issue" data-testid="wf-issue">
             <TriangleAlert size={10} aria-hidden="true" /> {issueText(n.issue)}
@@ -110,9 +119,10 @@ interface IOData extends Record<string, unknown> {
   h: number;
   phase: Phase;
   picked: boolean;
+  access: AccessState | null;
 }
 const WfIOView = memo(function WfIOView({ data }: NodeProps<Node<IOData>>) {
-  const { io, w, h, phase, picked } = data;
+  const { io, w, h, phase, picked, access } = data;
   return (
     <div className={cls('cg-wfio', `is-${io.dir}`, `ph-${phase}`, io.issue && `has-${io.issue.state}`, io.confidence === 'inferred' && 'is-inferred', picked && 'is-picked')} style={{ width: w, height: h }} data-testid={io.dir === 'in' ? 'wf-input' : 'wf-output'} data-id={io.id} title={`${io.label} ${io.sub}`}>
       <Handle type="target" position={Position.Left} id="l" isConnectable={false} />
@@ -123,6 +133,7 @@ const WfIOView = memo(function WfIOView({ data }: NodeProps<Node<IOData>>) {
           {io.issue && <TriangleAlert size={10} aria-hidden="true" />}
           {io.kind}
           {io.confidence === 'inferred' && ' · inferred'}
+          {access && <AccessBadge state={access} compact />}
         </span>
         <strong className="cg-wfio__label">{clip(io.label, 40)}</strong>
         <span className="cg-wfio__sub">{clip(io.sub, 44)}</span>
@@ -240,6 +251,8 @@ function PartyChip({ id, m }: { id: string; m: WorkflowModel }) {
 
 function IORow({ io, m, picked, onPick }: { io: WfIO; m: WorkflowModel; picked: boolean; onPick: () => void }) {
   const openSpan = useStore((s) => s.openSpan);
+  const route = io.kind === 'request' ? routeOf(io.id, null) : null;
+  const access = useStore((s) => (route && s.idx ? securityIndex(s.idx).byId.get(route) : undefined));
   const steps = io.steps.map((s) => m.nodes.find((n) => n.id === s)?.label).filter(Boolean) as string[];
   return (
     <li className={cls('cg-fr', picked && 'is-picked')} data-testid="wf-io-row" onClick={onPick}>
@@ -249,6 +262,12 @@ function IORow({ io, m, picked, onPick }: { io: WfIO; m: WorkflowModel; picked: 
         <Cert c={io.confidence} />
       </div>
       <span className="cg-wf__sub">{io.sub}</span>
+      {access?.kind === 'http' && (
+        <span className="cg-wf__access">
+          <AccessBadge state={access.state} review={!!access.review} />
+          <span className="cg-wf__sub">{access.rules.length ? access.rules.map((r) => r.rule).join('; ') : ACCESS_TEXT[access.state].hint}</span>
+        </span>
+      )}
       {io.parties.length > 0 && (
         <div className="cg-wf__chips">
           <span className="cg-fr__verb">{io.dir === 'in' ? 'from' : 'to'}</span>
@@ -648,16 +667,21 @@ export function WorkflowView() {
   const pathEdges = useMemo(() => new Set(path.edges), [path]);
   const nodes = useMemo<Node[]>(() => {
     if (!model || !layout) return [];
+    const sec = idx ? securityIndex(idx) : null;
+    const accessOf = (id: string | null) => {
+      const e = id ? sec?.byId.get(id) : undefined;
+      return e?.kind === 'http' ? e : undefined;
+    };
     const out: Node[] = [];
     for (const b of layout.bands) out.push({ id: `band:${b.id}`, type: 'wfband', position: { x: b.x, y: layout.top - 54 }, draggable: false, selectable: false, focusable: false, style: { width: b.w }, data: { label: b.label } satisfies BandData });
     for (const n of model.nodes) {
       const p = layout.pos[n.id];
       if (!p) continue;
-      out.push({ id: n.id, type: 'wfnode', position: { x: p.x, y: p.y }, draggable: false, data: { node: n, w: p.w, h: p.h, phase: elemPhase(n.id, pathNodes.has(n.id)), picked: picked?.id === n.id, onToggle: toggle } satisfies NodeData });
+      out.push({ id: n.id, type: 'wfnode', position: { x: p.x, y: p.y }, draggable: false, data: { node: n, w: p.w, h: p.h, phase: elemPhase(n.id, pathNodes.has(n.id)), picked: picked?.id === n.id, onToggle: toggle, access: accessOf(routeOf(n.id, n.refId))?.state ?? null, review: !!accessOf(routeOf(n.id, n.refId))?.review } satisfies NodeData });
     }
     for (const io of [...model.inputs, ...model.outputs]) {
       const p = layout.pos[io.id];
-      out.push({ id: io.id, type: 'wfio', position: { x: p.x, y: p.y }, draggable: false, data: { io, w: p.w, h: p.h, phase: elemPhase(io.id, true), picked: picked?.id === io.id } satisfies IOData });
+      out.push({ id: io.id, type: 'wfio', position: { x: p.x, y: p.y }, draggable: false, data: { io, w: p.w, h: p.h, phase: elemPhase(io.id, true), picked: picked?.id === io.id, access: io.kind === 'request' || io.kind === 'response' ? (accessOf(routeOf(io.id, null))?.state ?? null) : null } satisfies IOData });
     }
     const phaseOfParty = (pid: string, dir: 'in' | 'out') => {
       const ios = (dir === 'in' ? model.inputs : model.outputs).filter((x) => x.parties.includes(pid));

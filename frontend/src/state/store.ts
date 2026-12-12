@@ -13,6 +13,7 @@ import { computeConflicts, type ConflictInfo } from '@/graph/conflicts';
 import { folderFor, scopeKey, type EdgeMode, type Scope } from '@/graph/layout';
 import { forgetLayout, useLayout } from './positions';
 import type { FocusScope } from './focusPolicy';
+import { ACCESS_TEXT, entryTitle, securityIndex } from '@/graph/security';
 import { buildIndex, featureOf, functionOf, labelOf, moduleForPath, moduleOf, narrowestNodeAt, qualifiedLabel, spanText, type GraphIndex } from '@/graph/model';
 import { classifyPrompt, GOALS, hostCandidates, promptSignals, topicOf, wantsRepair, type Topic } from './prompt';
 
@@ -22,7 +23,7 @@ export type ChatIntent = 'explore' | 'build';
 export type PatchView = 'current' | 'proposed' | 'candidate';
 export type JobKind = 'connect' | 'import' | 'open' | 'refresh' | 'reset' | 'ask' | 'options' | 'preview' | 'apply' | 'predict' | 'history' | 'requirement' | 'discard';
 export type StageView = 'map' | 'flow' | 'workflow';
-export type TerminalTab = 'terminal' | 'output' | 'problems' | 'tests' | 'links';
+export type TerminalTab = 'terminal' | 'output' | 'problems' | 'tests' | 'links' | 'security';
 export type LegendFocus = 'direct' | 'contains' | 'affected' | 'suspected' | 'failed' | 'unchecked';
 
 export interface JobState {
@@ -158,6 +159,8 @@ interface State {
   stageView: StageView;
   /** In the flow view the inspector dock stays hidden unless this is on or a source is open, so the flow keeps the room. */
   flowInspector: boolean;
+  /** Colors routes on the map by their access rules, and rolls the counts up to modules and features. */
+  securityOverlay: boolean;
 }
 
 interface Actions {
@@ -198,6 +201,8 @@ interface Actions {
   explainWithAI(nodeId: string): void;
   /** Asks the Explorer how two components in different languages or services connect, with the link's evidence. */
   explainLink(linkId: string): void;
+  /** Asks the Explorer who may call an entry point and what it reaches, with the access rules the analysis found. */
+  explainAccess(nodeId: string): void;
   fixWithAI(nodeId: string): void;
   setInteraction(mode: InteractionMode): void;
   setChatIntent(intent: ChatIntent): void;
@@ -233,6 +238,7 @@ interface Actions {
   setAiOpen(open: boolean): void;
   setStageView(view: StageView): void;
   setFlowInspector(on: boolean): void;
+  setSecurityOverlay(on: boolean): void;
   setFocusScope(scope: FocusScope): void;
   /** Closes (true) or reopens (false) the inspector dock for the current selection. */
   dismissDock(on: boolean): void;
@@ -623,6 +629,7 @@ export const useStore = create<Store>()((set, get) => {
     aiOpen: true,
     stageView: 'map',
     flowInspector: false,
+    securityOverlay: false,
 
     async init() {
       // React StrictMode runs mount effects twice in development; connect once.
@@ -973,6 +980,17 @@ export const useStore = create<Store>()((set, get) => {
       set({ conflictTarget: null, chatIntent: 'explore', contextOverride: nodeId, aiOpen: true });
       addMessage({ role: 'user', text: q, context: nodeId, intent: 'explore', style: 'technical' });
       void ask(nodeId, q);
+    },
+
+    explainAccess(nodeId) {
+      const { idx } = get();
+      const e = idx ? securityIndex(idx).byId.get(nodeId) : undefined;
+      if (!idx || !e) return;
+      const rules = e.rules.length ? e.rules.map((r) => `${r.rule} (${r.source}, ${r.confidence})`).join('; ') : 'no access rule';
+      const q = `Who can call ${entryTitle(e)} in ${qualifiedLabel(idx, e.id)}? The analysis marks it "${ACCESS_TEXT[e.state].label}" and found: ${rules}.${e.notes.length ? ` Notes: ${e.notes.join('; ')}.` : ''}${e.review ? ` Review flag: ${e.review.reason}` : ''} Explain how a request reaches it, what it can read or change, and what a reviewer should check, citing the source lines.`;
+      set({ conflictTarget: null, chatIntent: 'explore', contextOverride: e.id, aiOpen: true });
+      addMessage({ role: 'user', text: q, context: e.id, intent: 'explore', style: 'technical' });
+      void ask(e.id, q);
     },
 
     explainLink(linkId) {
@@ -1357,6 +1375,10 @@ export const useStore = create<Store>()((set, get) => {
 
     setStageView(view) {
       set({ stageView: view, announce: view === 'flow' ? 'Flow view' : view === 'workflow' ? 'Workflow view' : 'Architecture map' });
+    },
+
+    setSecurityOverlay(on) {
+      set({ securityOverlay: on, announce: on ? 'Security overlay on' : 'Security overlay off' });
     },
 
     setFlowInspector(on) {

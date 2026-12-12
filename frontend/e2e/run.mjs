@@ -772,6 +772,18 @@ async function runExample() {
     return `module: ${units} components, ${rows} rows, simulation at ${count}; function, code lines and line scopes follow the selection; Map restores`;
   });
 
+  await check('Security overlay on a project without routes: says so, and the Security tab lists nothing', async () => {
+    await page.getByTestId('security-overlay').click();
+    const legend = await page.getByTestId('security-legend').innerText();
+    assert(/No routes, listeners, jobs or transactions/.test(legend), legend);
+    await page.getByTestId('tab-security').click();
+    await page.getByTestId('security-panel').waitFor();
+    assert((await page.getByTestId('security-row').count()) === 0, 'rows on a project without entry points');
+    await page.getByTestId('security-overlay').click();
+    assert((await page.getByTestId('security-legend').count()) === 0, 'legend stayed after the overlay was turned off');
+    return 'legend states that no entry points exist; Security tab empty; toggling off removes the legend';
+  });
+
   await check('Workflow tab: inputs with sources, a flowchart with decisions, outputs with destinations, and a run that stops at the error', async () => {
     const sel = (id) => page.evaluate((i) => window.__cg.getState().selectNode(i), id);
     const attr = (a) => page.getByTestId('workflow-view').getAttribute(a);
@@ -1228,6 +1240,87 @@ async function runReal() {
   });
 }
 
+async function runSecurity() {
+  const PID = args.project;
+  assert(PID, '--project is required');
+  const snap = await (await fetch(`${API}/api/v1/projects/${PID}/snapshot`)).json();
+  const isEntry = (n) => (n.kind === 'function' && (n.detail?.route || ['message-listener', 'scheduled', 'event-listener', 'task', 'job'].includes(n.detail?.role))) || (n.kind === 'module' && n.detail?.role === 'cics-program');
+  const entries = snap.nodes.filter(isEntry);
+  const routes = entries.filter((n) => n.detail?.route);
+  const byModule = new Map();
+  for (const r of routes) byModule.set(r.parentId, [...(byModule.get(r.parentId) ?? []), r]);
+  const [modId, modRoutes] = [...byModule.entries()].sort((a, b) => b[1].length - a[1].length)[0] ?? [null, []];
+  const masked = snap.files.some((f) => /[:=]\s*["'`]?\*{8}(?!\*)/.test(f.content));
+  const linked = routes.find((r) => (snap.links ?? []).some((l) => l.kind === 'http' && l.toId === r.id));
+
+  await newPage('source=live');
+  await page.evaluate((p) => window.__cg.getState().openProject(p), PID);
+  await page.waitForFunction(() => window.__cg.getState().snapshot?.nodes?.length > 0, null, { timeout: 60000 });
+  await check(`Security overlay on ${snap.displayName}: legend counts add up to every entry point`, async () => {
+    await page.getByTestId('security-overlay').click();
+    const legend = await page.getByTestId('security-legend').innerText();
+    const sum = [...legend.matchAll(/·\s*(\d+)/g)].reduce((a, m) => a + Number(m[1]), 0);
+    assert(sum === entries.length, `legend adds up to ${sum}, the snapshot has ${entries.length} entry points: ${legend}`);
+    assert((await page.getByTestId('access-rollup').count()) >= 1, 'no rollup on the application level');
+    return `${entries.length} entry points: ${legend.replace(/\s+/g, ' ')}`;
+  });
+  if (modId)
+    await check('Each route on a module carries its access badge', async () => {
+      await page.evaluate((m) => window.__cg.getState().goTo(m), modId);
+      await page.waitForTimeout(1200);
+      const states = await page.locator('.cg-node [data-testid=access-badge]').evaluateAll((els) => els.map((e) => e.getAttribute('data-state')));
+      assert(states.length === modRoutes.length, `${states.length} badges for ${modRoutes.length} routes`);
+      const none = modRoutes.filter((r) => !(r.detail.security ?? []).length).length;
+      assert(states.filter((s) => s === 'none').length >= none, `${none} routes have no rule at all, ${states.filter((s) => s === 'none').length} badges say so`);
+      await shot('security-module');
+      return `${modId}: ${states.length} badges (${[...new Set(states)].join(', ')})`;
+    });
+  await check('Security tab lists every entry point, filters by state, and Explain asks the Explorer', async () => {
+    await page.getByTestId('tab-security').click();
+    await page.getByTestId('security-panel').waitFor();
+    const rows = await page.getByTestId('security-row').count();
+    assert(rows === Math.min(entries.length, 300), `${rows} rows for ${entries.length} entry points`);
+    for (const f of ['none', 'review']) {
+      const btn = page.getByTestId(`security-filter-${f}`);
+      if (!(await btn.count())) continue;
+      const n = Number((await btn.innerText()).match(/(\d+)\s*$/)?.[1]);
+      await btn.click();
+      const shown = await page.getByTestId('security-row').count();
+      assert(shown === n, `filter ${f}: ${shown} rows for a count of ${n}`);
+      if (f === 'review') assert((await page.getByTestId('security-review').count()) === n, 'a review row without its reason');
+    }
+    await page.getByTestId('security-filter-all').click();
+    if (masked) assert((await page.getByTestId('security-secret').count()) >= 1, 'masked values are not listed');
+    const before = await page.evaluate(() => window.__cg.getState().messages.length);
+    await page.getByTestId('security-explain').first().click();
+    await page.waitForFunction((b) => window.__cg.getState().messages.length > b, before);
+    const q = await page.evaluate(() => window.__cg.getState().messages.find((m) => m.role === 'user' && /Who can call/.test(m.text ?? ''))?.text ?? '');
+    assert(/Who can call/.test(q), 'Explain did not ask the Explorer');
+    await shot('security-tab');
+    return `${rows} rows; filters match their counts; masked values ${masked ? 'listed' : 'none in this project'}; Explain asked "${q.slice(0, 60)}…"`;
+  });
+  if (linked)
+    await check('Flow and Workflow show the access state of a route called from another language', async () => {
+      await page.evaluate(() => window.__cg.getState().setTerminal({ terminalOpen: false }));
+      await page.evaluate((r) => window.__cg.getState().selectNode(r), linked.id);
+      await page.evaluate(() => window.__cg.getState().setStageView('flow'));
+      await page.getByTestId('flow-view').waitFor();
+      assert((await page.locator('[data-testid=flow-view] [data-testid=access-badge]').count()) >= 1, 'no access badge in Flow');
+      await page.evaluate(() => window.__cg.getState().setStageView('workflow'));
+      await page.getByTestId('workflow-view').waitFor();
+      assert((await page.locator('[data-testid=wf-input] [data-testid=access-badge]').count()) >= 1, 'no access badge on the HTTP input in Workflow');
+      await page.evaluate(() => window.__cg.getState().setStageView('map'));
+      return `${linked.detail.route}: badge in Flow and on the Workflow HTTP input`;
+    });
+  await check('Turning the overlay off removes every badge from the map', async () => {
+    await page.getByTestId('security-overlay').click();
+    await page.waitForTimeout(300);
+    assert((await page.locator('.cg-node [data-testid=access-badge], .cg-node [data-testid=access-rollup]').count()) === 0, 'badges stayed on the map');
+    assert((await page.getByTestId('security-legend').count()) === 0, 'legend stayed');
+    return 'no badges, no legend';
+  });
+}
+
 browser = await chromium.launch({ executablePath: findChrome(), headless: true });
 try {
   if (MODE === 'example') await runExample();
@@ -1235,6 +1328,7 @@ try {
   else if (MODE === 'live') await runLive();
   else if (MODE === 'settings') await runSettings();
   else if (MODE === 'real') await runReal();
+  else if (MODE === 'security') await runSecurity();
 } finally {
   await browser.close();
   await fs.writeFile(path.join(OUT, `results-${MODE}.json`), JSON.stringify(results, null, 2));

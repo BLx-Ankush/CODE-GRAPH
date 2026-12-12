@@ -1,0 +1,167 @@
+/* Security overlay: access badges, rollups, the legend and the Security tab. */
+.cg-acc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  flex: none;
+  color: var(--cg-text-2);
+  background: var(--cg-hover);
+  border: 1px solid transparent;
+}
+.cg-acc-badge.is-compact {
+  padding: 0 3px;
+}
+.cg-acc-badge.is-protected {
+  color: var(--cg-success-text);
+  background: var(--cg-success-a);
+  border-color: rgba(74, 222, 128, 0.25);
+}
+.cg-acc-badge.is-open {
+  color: var(--cg-text);
+  background: rgba(146, 153, 165, 0.16);
+  border-color: rgba(146, 153, 165, 0.3);
+}
+.cg-acc-badge.is-none {
+  color: var(--cg-warning-text);
+  background: var(--cg-warning-a);
+  border-color: rgba(229, 181, 103, 0.35);
+}
+.cg-acc-badge.is-internal {
+  color: var(--cg-text-3);
+}
+.cg-acc-badge.is-outside {
+  color: var(--cg-accent-text);
+  background: var(--cg-accent-a);
+}
+.cg-acc-review {
+  display: inline-flex;
+  align-items: center;
+  height: 13px;
+  margin-left: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--cg-error-text);
+  background: var(--cg-error-a);
+}
+.cg-acc-key {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  color: var(--cg-warning-text);
+  background: var(--cg-panel);
+  border: 1px solid var(--cg-border);
+}
+
+/* on map cards: a chip on the bottom edge, so card sizes and the layout do not change */
+.cg-node__sec {
+  position: absolute;
+  right: 8px;
+  bottom: -9px;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  pointer-events: auto;
+}
+.cg-node__sec .cg-acc-badge {
+  background-color: var(--cg-panel);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.cg-node[data-access='protected'] {
+  box-shadow: inset 3px 0 0 var(--cg-success);
+}
+.cg-node[data-access='open'] {
+  box-shadow: inset 3px 0 0 var(--cg-text-3);
+}
+.cg-node[data-access='none'] {
+  box-shadow: inset 3px 0 0 var(--cg-warning);
+}
+
+.cg-seclegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 5px 10px;
+  border-radius: var(--cg-r);
+  font-size: 11px;
+  color: var(--cg-text-2);
+}
+.cg-seclegend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+/* Flow and Workflow */
+.react-flow__edge-path.cg-fe.has-open {
+  stroke: var(--cg-warning);
+  stroke-dasharray: 6 4;
+  stroke-width: 2;
+}
+.cg-wf__access {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.cg-wfn .cg-acc-badge {
+  margin-top: 1px;
+}
+
+/* Security tab */
+.cg-sec__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.cg-sec__row {
+  align-items: flex-start;
+}
+.cg-sec__row.has-review {
+  box-shadow: inset 2px 0 0 var(--cg-error);
+  padding-left: 6px;
+}
+.cg-sec__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.cg-sec__role {
+  font-size: 10px;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: var(--cg-change-text);
+  background: var(--cg-change-a);
+}
+.cg-sec__rule {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-right: 10px;
+}
+.cg-sec__review {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--cg-warning-text);
+}

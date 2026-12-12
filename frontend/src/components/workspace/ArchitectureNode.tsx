@@ -16,6 +16,7 @@ import { scopeKey } from '@/graph/layout';
 import { cls } from '@/lib/motion';
 import { useStore } from '@/state/store';
 import { ConflictIndicator } from './ui';
+import { AccessBadge, IdentityMark, RollupBadge, useAccessOf } from './SecurityPanel';
 
 const ICON = { app: AppWindow, feature: Layers, folder: Folder, module: FileCode2, function: FunctionSquare, statement: Braces, more: Plus, frame: Layers };
 const RESOURCE_ICON: Record<string, typeof Package> = {
@@ -58,6 +59,7 @@ export function drill(refId: string, data: CgNode['data']) {
 
 export const ArchitectureNode = memo(function ArchitectureNode({ data }: NodeProps<CgNode>) {
   const openConflict = useStore((s) => s.openConflict);
+  const access = useAccessOf(data.refId);
   const Icon = (data.resourceType && RESOURCE_ICON[data.resourceType]) || ICON[data.role];
   const c = data.conflict;
   if (data.role === 'more') {
@@ -109,6 +111,7 @@ export const ArchitectureNode = memo(function ArchitectureNode({ data }: NodePro
             data.context && 'is-context',
           )}
           data-node={data.refId}
+          data-access={access?.entry?.state ?? (access?.rollup ? 'rollup' : undefined)}
           title={data.description ? `${data.label}\n${data.description}` : data.label}
         >
           {c && <ConflictIndicator conflict={c} onOpen={() => openConflict(data.refId)} />}
@@ -137,6 +140,12 @@ export const ArchitectureNode = memo(function ArchitectureNode({ data }: NodePro
             <span className={cls('cg-node__meta', data.role === 'statement' && 'is-mono')}>{data.meta}</span>
             {data.validation && data.role !== 'statement' && !data.change && <span className={cls('cg-val', `is-${data.validation}`)} title={VALIDATION[data.validation]} aria-label={VALIDATION[data.validation]} />}
           </div>
+          {access && (access.entry || access.rollup || access.identity) && (
+            <div className="cg-node__sec">
+              {access.entry ? <AccessBadge state={access.entry.state} review={!!access.entry.review} /> : access.rollup ? <RollupBadge r={access.rollup} /> : null}
+              {access.identity && <IdentityMark providers={access.identity} />}
+            </div>
+          )}
           {data.changeNotes.length > 0 && (
             <ul className="cg-node__notes">
               {data.changeNotes.map((n) => (

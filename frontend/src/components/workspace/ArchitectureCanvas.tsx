@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { StageSwitch } from './FlowView';
 import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow, type NodeChangeset, type Viewport } from '@xyflow/react';
-import { CornerLeftUp, Focus, LayoutGrid, Maximize, Minus, Plus, Undo2, X } from 'lucide-react';
+import { CornerLeftUp, Focus, LayoutGrid, Maximize, Minus, Plus, ShieldCheck, Undo2, X } from 'lucide-react';
+import { SecurityLegend } from './SecurityPanel';
 import { SegPill, travel } from '@/components/motion';
 import { computeConflicts } from '@/graph/conflicts';
 import { EdgePulseContext, edgeTypes, type PulseTone } from '@/graph/edges';
@@ -108,6 +109,8 @@ function Toolbar({ level, onFit, onArrange, onReset, hasManual }: { level: Level
   const impact = useStore((s) => s.impact);
   const focusScope = useStore((s) => s.focusScope);
   const setFocusScope = useStore((s) => s.setFocusScope);
+  const security = useStore((s) => s.securityOverlay);
+  const setSecurity = useStore((s) => s.setSecurityOverlay);
   const d = prefersReducedMotion() ? 0 : 180;
   const predictionPending = !!build?.preview?.prediction && !build.prediction && guided;
   const modes: { id: EdgeMode; label: string; title: string }[] = [
@@ -152,6 +155,10 @@ function Toolbar({ level, onFit, onArrange, onReset, hasManual }: { level: Level
       >
         <Focus size={13} aria-hidden="true" />
         Focus<span className="cg-focus__value">{focusScope === 'all' ? 'All' : 'Module'}</span>
+      </button>
+      <button type="button" className={cls('cg-tool', security && 'is-on')} aria-pressed={security} onClick={() => setSecurity(!security)} title={security ? 'Hide access rules' : 'Show which routes have access rules, rolled up to modules and features'} data-testid="security-overlay">
+        <ShieldCheck size={13} aria-hidden="true" />
+        Security
       </button>
       {impact && (
         <button type="button" className="cg-tool is-trace" onClick={() => useStore.getState().clearTrace()} title="Stop highlighting the traced conflict paths" data-testid="clear-trace">
@@ -617,6 +624,7 @@ function Inner() {
       </div>
       <div className="cg-canvas__bottom">
         <DiagnosticsLegend level={level} />
+        <SecurityLegend />
         {patchView !== 'current' && (
           <div className="cg-viewlabel glass-hud is-overlay" data-testid="view-label">
             <strong>{patchView === 'proposed' ? 'Proposed' : 'Candidate'}</strong>

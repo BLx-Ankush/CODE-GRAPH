@@ -5,11 +5,13 @@
 // Nothing is executed: every step comes from the static analysis and says how well it is known.
 import { memo, useEffect, useMemo, useState } from 'react';
 import { Background, BackgroundVariant, BaseEdge, Controls, EdgeLabelRenderer, Handle, MarkerType, Position, ReactFlow, getBezierPath, useReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react';
-import { ArrowRight, Check, CircleHelp, CircleX, PanelRight, Lock, Pause, Play, RotateCcw, SkipBack, SkipForward, TriangleAlert } from 'lucide-react';
+import { ArrowRight, Check, CircleHelp, CircleX, PanelRight, Pause, Play, RotateCcw, SkipBack, SkipForward, TriangleAlert } from 'lucide-react';
 import { LAYERS, buildFlow, layoutFlow, linkVerb, type FlowItem, type FlowLink, type FlowModel, ITEM } from '@/graph/flow';
 import { contractChecks, traceOf, type TraceStep } from '@/graph/flowTrace';
 import { spanText } from '@/graph/model';
 import { cls, useReducedMotion } from '@/lib/motion';
+import { securityIndex } from '@/graph/security';
+import { AccessBadge } from './SecurityPanel';
 import { scopeNode, useStore } from '@/state/store';
 
 type Phase = 'idle' | 'active' | 'done' | 'dim' | 'blocked' | 'unreached';
@@ -30,6 +32,8 @@ interface EdgeData extends Record<string, unknown> {
   inferred: boolean;
   phase: Phase;
   issue: 'broken' | 'carries' | null;
+  /** A cross-language call into a route with no protecting rule (shown with the security overlay on). */
+  open: boolean;
   packet: string | null;
   dur: number;
   key: number;
@@ -57,6 +61,7 @@ export function StageSwitch({ className }: { className?: string }) {
 
 const UnitNode = memo(function UnitNode({ data }: NodeProps<Node<UnitData>>) {
   const { item, phase, selected } = data;
+  const access = useStore((s) => (s.idx ? securityIndex(s.idx).byId.get(item.id) : undefined));
   const subject = item.place === 'subject';
   return (
     <div className={cls('cg-fu', `is-${item.layer}`, subject && 'is-subject', selected && 'is-selected', item.issue && `has-${item.issue.kind === 'affected' ? 'affected' : item.issue.severity === 'error' ? 'error' : 'warning'}`, phase !== 'idle' && `is-${phase}`)} data-testid="flow-unit" data-id={item.id} data-place={item.place} title={item.label}>
@@ -64,9 +69,9 @@ const UnitNode = memo(function UnitNode({ data }: NodeProps<Node<UnitData>>) {
       <div className="cg-fu__top">
         <span className="cg-fu__type">{item.typeLabel}</span>
         {item.language && <span className="cg-fu__lang">{item.language}</span>}
-        {item.secured !== null && (
-          <span className={cls('cg-fu__lock', item.secured ? 'is-ok' : 'is-open')} title={item.secured ? 'Has access rules' : 'No access rule found'}>
-            {item.secured ? <Lock size={11} aria-label="Has access rules" /> : <TriangleAlert size={11} aria-label="No access rule found" />}
+        {access && (
+          <span className="cg-fu__lock">
+            <AccessBadge state={access.state} review={!!access.review} compact />
           </span>
         )}
       </div>
@@ -98,7 +103,7 @@ function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targ
   const [path, lx, ly] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
   return (
     <>
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} className={cls('cg-fe', d.inferred && 'is-inferred', d.issue && `has-${d.issue}`, `is-${d.phase}`)} />
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} className={cls('cg-fe', d.inferred && 'is-inferred', d.issue && `has-${d.issue}`, d.open && !d.issue && 'has-open', `is-${d.phase}`)} />
       {d.phase === 'active' && !reduced && (
         <circle r={5} className="cg-fe__packet" key={d.key}>
           <animateMotion dur={`${d.dur}ms`} path={path} fill="freeze" />
@@ -440,6 +445,7 @@ export function FlowView() {
   const idx = useStore((s) => s.idx);
   const selection = useStore((s) => s.selection.nodeId);
   const conflicts = useStore((s) => s.conflicts);
+  const overlay = useStore((s) => s.securityOverlay);
   const scope = useStore((s) => s.scope);
   const select = useStore((s) => s.selectNode);
   const goTo = useStore((s) => s.goTo);
@@ -490,6 +496,11 @@ export function FlowView() {
   const edges = useMemo<Edge[]>(() => {
     if (!model) return [];
     const simOn = step >= 0;
+    const sec = overlay && idx ? securityIndex(idx) : null;
+    const unprotected = (id: string) => {
+      const e = sec?.byId.get(id);
+      return e?.kind === 'http' && (e.state === 'open' || e.state === 'none');
+    };
     const idxOf = new Map(steps.map((s, i) => [s.linkId, i]));
     return model.links.map((l) => {
       const i = idxOf.get(l.id);
@@ -497,10 +508,10 @@ export function FlowView() {
       const first = l.items[0];
       return {
         id: l.id, source: l.fromId, target: l.toId, type: 'flow', markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
-        data: { label: `${linkVerb(l.kind)}${l.items.length > 1 ? ` ×${l.items.length}` : ''}`, inferred: l.confidence === 'inferred', phase, issue: l.issue?.state ?? null, packet: `${clip(first.input, 46)} → ${clip(first.output, 34)}`, dur: Math.min(ms * 0.8, 1400), key: step } satisfies EdgeData,
+        data: { label: `${linkVerb(l.kind)}${l.items.length > 1 ? ` ×${l.items.length}` : ''}`, inferred: l.confidence === 'inferred', phase, issue: l.issue?.state ?? null, open: l.kind === 'cross' && unprotected(l.toId), packet: `${clip(first.input, 46)} → ${clip(first.output, 34)}`, dur: Math.min(ms * 0.8, 1400), key: step } satisfies EdgeData,
       };
     });
-  }, [model, step, steps, ms]);
+  }, [model, step, steps, ms, overlay, idx]);
 
   if (!idx || !model || !layout) return null;
   const subject = idx.byId.get(subjectId);
