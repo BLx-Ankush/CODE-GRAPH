@@ -183,7 +183,7 @@ export interface FlowModel {
   issueAware: boolean;
 }
 
-const WORD: Partial<Record<ResourceType, string>> = { table: 'rows', dataset: 'records', file: 'file contents', queue: 'messages', topic: 'messages', cache: 'cached values', model: 'model data', api: 'response data', database: 'data' };
+export const WORD: Partial<Record<ResourceType, string>> = { table: 'rows', dataset: 'records', file: 'file contents', queue: 'messages', topic: 'messages', cache: 'cached values', model: 'model data', api: 'response data', database: 'data' };
 const UNSTATED = 'not stated in the source';
 
 function carryOf(idx: GraphIndex, e: GraphEdge, flows: DataFlow[]): Pick<LinkItem, 'input' | 'output' | 'bound' | 'required'> {
@@ -409,23 +409,7 @@ export function buildFlow(idx: GraphIndex, subjectId: string, opts: { lines?: bo
   if (innerFns.length > CAP.inner) notes.push(`${innerFns.length - CAP.inner} more methods are folded into the module`);
   for (const u of used) if (!placeOf.has(u)) placeOf.set(u, u === subjectId ? 'subject' : sk === 'application' ? 'inner' : 'inner');
 
-  const issueOf = (ids: string[]): FlowIssue | null => {
-    if (!opts.conflicts) return null;
-    const rank = { direct: 3, contains: 2, affected: 1 } as const;
-    let kind: FlowIssue['kind'] | null = null;
-    let own = 0;
-    const refs = new Map<string, Diagnostic>();
-    for (const id of ids) {
-      const c = opts.conflicts.get(id);
-      if (!c?.kind) continue;
-      if (!kind || rank[c.kind] > rank[kind]) kind = c.kind;
-      own += c.own.length;
-      for (const d of c.kind === 'affected' ? c.affectedBy : c.diagnostics) refs.set(d.id, d);
-    }
-    if (!kind) return null;
-    const list = [...refs.values()].sort((a, b) => Number(b.severity === 'error') - Number(a.severity === 'error'));
-    return { kind, severity: list.some((d) => d.severity === 'error') ? 'error' : 'warning', own, refs: list.slice(0, 8).map(issueRef) };
-  };
+  const issueOf = (ids: string[]) => issueOfIds(opts.conflicts, ids);
 
   const realIds = [...used].filter((u) => idx.byId.has(u));
   const names = distinctLabels(idx, realIds, subjectId);
@@ -449,29 +433,72 @@ export function buildFlow(idx: GraphIndex, subjectId: string, opts: { lines?: bo
   return { subjectId, scope: sk, items, links: linkList, notes, issueAware: !!opts.conflicts };
 }
 
-const issueRef = (d: Diagnostic): IssueRef => ({ id: d.id, message: d.message, severity: d.severity, span: d.span, rule: d.rule, suspected: d.causeStatus !== 'confirmed' });
+export const issueRef = (d: Diagnostic): IssueRef => ({ id: d.id, message: d.message, severity: d.severity, span: d.span, rule: d.rule, suspected: d.causeStatus !== 'confirmed' });
 
-/** Marks connections that carry or contain a finding: on the line that makes the call, or along an impact path. */
-function markLinkIssues(idx: GraphIndex, links: FlowLink[]) {
-  const real = idx.snap.diagnostics.filter((d) => !d.coverageLimit);
-  if (!real.length) return;
+/** The findings on a set of components, strongest first: own findings, then findings inside, then findings that reach them. */
+export function issueOfIds(conflicts: Map<string, ConflictInfo> | undefined, ids: string[]): FlowIssue | null {
+  if (!conflicts) return null;
+  const rank = { direct: 3, contains: 2, affected: 1 } as const;
+  let kind: FlowIssue['kind'] | null = null;
+  let own = 0;
+  const refs = new Map<string, Diagnostic>();
+  for (const id of ids) {
+    const c = conflicts.get(id);
+    if (!c?.kind) continue;
+    if (!kind || rank[c.kind] > rank[kind]) kind = c.kind;
+    own += c.own.length;
+    for (const x of c.kind === 'affected' ? c.affectedBy : c.diagnostics) refs.set(x.id, x);
+  }
+  if (!kind) return null;
+  const list = [...refs.values()].sort((x, y) => Number(y.severity === 'error') - Number(x.severity === 'error'));
+  return { kind, severity: list.some((x) => x.severity === 'error') ? 'error' : 'warning', own, refs: list.slice(0, 8).map(issueRef) };
+}
+
+interface IssueIndex {
+  byPath: Map<string, Diagnostic[]>;
+  paths: Map<string, Diagnostic[]>;
+}
+const issueIndexes = new WeakMap<GraphIndex, IssueIndex>();
+function issueIndex(idx: GraphIndex): IssueIndex {
+  const hit = issueIndexes.get(idx);
+  if (hit) return hit;
   const byPath = new Map<string, Diagnostic[]>();
   const paths = new Map<string, Diagnostic[]>();
-  for (const d of real) {
-    if (d.span && d.severity === 'error') (byPath.get(d.span.path) ?? byPath.set(d.span.path, []).get(d.span.path)!).push(d);
-    for (const p of d.impactPaths) for (const e of p.edges) (paths.get(`${e.fromId}>${e.toId}`) ?? paths.set(`${e.fromId}>${e.toId}`, []).get(`${e.fromId}>${e.toId}`)!).push(d);
+  for (const x of idx.snap.diagnostics) {
+    if (x.coverageLimit) continue;
+    if (x.span && x.severity === 'error') (byPath.get(x.span.path) ?? byPath.set(x.span.path, []).get(x.span.path)!).push(x);
+    for (const ip of x.impactPaths) for (const e of ip.edges) (paths.get(`${e.fromId}>${e.toId}`) ?? paths.set(`${e.fromId}>${e.toId}`, []).get(`${e.fromId}>${e.toId}`)!).push(x);
   }
+  const out = { byPath, paths };
+  issueIndexes.set(idx, out);
+  return out;
+}
+
+/**
+ * Whether a connection is broken or carries a finding. `broken`: an error sits on the line that makes the connection.
+ * `carries`: a finding's impact path runs along it.
+ */
+export function connectionIssue(idx: GraphIndex, items: { fromId: string; toId: string; span: Span | null }[]): LinkIssue | null {
+  const { byPath, paths } = issueIndex(idx);
+  if (!byPath.size && !paths.size) return null;
   const forms = (id: string) => [...new Set([id, functionOf(idx, id), moduleOf(idx, id)].filter((x): x is string => !!x))];
+  const broken = new Map<string, Diagnostic>();
+  const carries = new Map<string, Diagnostic>();
+  for (const it of items) {
+    if (it.span) for (const x of byPath.get(it.span.path) ?? []) if (it.span.startLine >= x.span!.startLine && it.span.startLine <= x.span!.endLine) broken.set(x.id, x);
+    for (const fa of forms(it.fromId)) for (const fb of forms(it.toId)) for (const x of paths.get(`${fa}>${fb}`) ?? []) carries.set(x.id, x);
+  }
+  if (broken.size) return { state: 'broken', refs: [...broken.values()].slice(0, 6).map(issueRef) };
+  if (carries.size) return { state: 'carries', refs: [...carries.values()].slice(0, 6).map(issueRef) };
+  return null;
+}
+
+const CONTROL = new Set(['contains', 'next', 'then', 'else', 'body', 'case', 'catch', 'finally']);
+function markLinkIssues(idx: GraphIndex, links: FlowLink[]) {
   for (const l of links) {
-    if (l.kind === 'contains' || ['next', 'then', 'else', 'body', 'case', 'catch', 'finally'].includes(l.kind)) continue;
-    const broken = new Map<string, Diagnostic>();
-    const carries = new Map<string, Diagnostic>();
-    for (const it of l.items) {
-      if (it.span) for (const d of byPath.get(it.span.path) ?? []) if (it.span.startLine >= d.span!.startLine && it.span.startLine <= d.span!.endLine) broken.set(d.id, d);
-      for (const a of forms(it.fromId)) for (const b of forms(it.toId)) for (const d of paths.get(`${a}>${b}`) ?? []) carries.set(d.id, d);
-    }
-    if (broken.size) l.issue = { state: 'broken', refs: [...broken.values()].slice(0, 6).map(issueRef) };
-    else if (carries.size) l.issue = { state: 'carries', refs: [...carries.values()].slice(0, 6).map(issueRef) };
+    if (CONTROL.has(l.kind)) continue;
+    const issue = connectionIssue(idx, l.items);
+    if (issue) l.issue = issue;
   }
 }
 

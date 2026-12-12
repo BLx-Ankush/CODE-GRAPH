@@ -48,6 +48,9 @@ export function StageSwitch({ className }: { className?: string }) {
       <button type="button" aria-pressed={view === 'flow'} onClick={() => set('flow')} title="Inputs, outputs and flow of the selection, with simulation" data-testid="stage-flow">
         Flow
       </button>
+      <button type="button" aria-pressed={view === 'workflow'} onClick={() => set('workflow')} title="What the selection takes in, how it processes it and what it sends out, as a flowchart" data-testid="stage-workflow">
+        Workflow
+      </button>
     </div>
   );
 }

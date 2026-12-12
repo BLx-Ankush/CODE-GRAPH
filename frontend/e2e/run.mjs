@@ -772,6 +772,52 @@ async function runExample() {
     return `module: ${units} components, ${rows} rows, simulation at ${count}; function, code lines and line scopes follow the selection; Map restores`;
   });
 
+  await check('Workflow tab: inputs with sources, a flowchart with decisions, outputs with destinations, and a run that stops at the error', async () => {
+    const sel = (id) => page.evaluate((i) => window.__cg.getState().selectNode(i), id);
+    const attr = (a) => page.getByTestId('workflow-view').getAttribute(a);
+    await sel('fn:src/auth/auth.ts#requireUser');
+    await page.getByTestId('stage-switch').first().getByTestId('stage-workflow').click();
+    await page.getByTestId('workflow-view').waitFor();
+    assert((await attr('data-scope')) === 'function' && (await attr('data-level')) === 'function', 'function scope, Function level');
+    const decisions = await page.locator('[data-testid=wf-node][data-shape=decision]').count();
+    assert(decisions === 2, `decisions ${decisions}`);
+    const inputs = await page.getByTestId('wf-input').count();
+    const outputs = await page.getByTestId('wf-output').count();
+    assert(inputs === 2, `inputs ${inputs}`);
+    assert(outputs >= 3, `outputs ${outputs}`);
+    assert((await page.getByTestId('wf-source').count()) >= 1, 'no input sources drawn');
+    assert((await page.getByTestId('wf-destination').count()) >= 1, 'no output destinations drawn');
+    assert((await page.getByTestId('wf-io-row').count()) === inputs + outputs, 'side panel does not list every input and output');
+    await page.getByTestId('wf-simulate').click();
+    await page.getByTestId('wf-sim-pause').click();
+    let stopped = '';
+    for (let k = 0; k < 12; k++) {
+      const now = await page.getByTestId('wf-sim-now').innerText();
+      if (/cannot go on/.test(now)) {
+        stopped = now;
+        break;
+      }
+      await page.getByTestId('wf-sim-step').click();
+    }
+    assert(/verifySession/.test(stopped), 'the run does not stop at the line with the error');
+    const result = await page.getByTestId('wf-result').innerText();
+    assert(/stops at/.test(result) && /never produced/.test(result), `result: ${result}`);
+    await shot('workflow-function');
+    await page.getByTestId('wf-level-line').click();
+    await page.waitForFunction(() => document.querySelector('[data-testid=workflow-view]')?.getAttribute('data-level') === 'line');
+    assert((await page.getByTestId('wf-node').count()) >= 9, 'Line level draws every line');
+    await page.getByTestId('wf-level-function').click();
+    await page.getByTestId('wf-open-call').first().click();
+    await page.waitForFunction(() => [...document.querySelectorAll('.cg-wfn.is-inner')].length > 0);
+    await sel('module:src/auth/auth.ts');
+    await page.waitForFunction(() => document.querySelector('[data-testid=workflow-view]')?.getAttribute('data-scope') === 'module');
+    assert((await page.locator('[data-testid=wf-node][data-shape=subroutine]').count()) >= 2, 'module process shows its functions');
+    assert((await page.getByTestId('wf-input').count()) >= 1, 'module takes no input');
+    await page.getByTestId('workflow-view').getByTestId('stage-map').click();
+    assert((await page.getByTestId('workflow-view').count()) === 0, 'workflow still showing on the map');
+    return `requireUser: ${decisions} decisions, ${inputs} inputs, ${outputs} outputs; run stops at line 46; Line level, a call opened in place, module process; Map restores`;
+  });
+
   await newPage('source=example');
   await check('Imported example: partial coverage is not a conflict', async () => {
     await page.getByTestId('open-folder').click();

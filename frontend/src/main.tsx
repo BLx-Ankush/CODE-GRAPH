@@ -6,6 +6,7 @@ import './styles/app.css';
 import './styles/tailwind.css';
 import './styles/flagship.css';
 import './styles/flow.css';
+import './styles/workflow.css';
 import { App } from './App';
 
 createRoot(document.getElementById('root')!).render(

@@ -21,6 +21,7 @@ export type InteractionMode = 'auto' | 'guided' | 'technical';
 export type ChatIntent = 'explore' | 'build';
 export type PatchView = 'current' | 'proposed' | 'candidate';
 export type JobKind = 'connect' | 'import' | 'open' | 'refresh' | 'reset' | 'ask' | 'options' | 'preview' | 'apply' | 'predict' | 'history' | 'requirement' | 'discard';
+export type StageView = 'map' | 'flow' | 'workflow';
 export type TerminalTab = 'terminal' | 'output' | 'problems' | 'tests' | 'links';
 export type LegendFocus = 'direct' | 'contains' | 'affected' | 'suspected' | 'failed' | 'unchecked';
 
@@ -154,7 +155,7 @@ interface State {
   sizes: { ai: number; terminal: number; activity: number };
   aiOpen: boolean;
   /** What the stage shows for the selection: the architecture map or its flow (inputs, outputs, simulation). */
-  stageView: 'map' | 'flow';
+  stageView: StageView;
   /** In the flow view the inspector dock stays hidden unless this is on or a source is open, so the flow keeps the room. */
   flowInspector: boolean;
 }
@@ -230,7 +231,7 @@ interface Actions {
   stopRequest(lineId: number): void;
   setSizes(patch: Partial<State['sizes']>): void;
   setAiOpen(open: boolean): void;
-  setStageView(view: 'map' | 'flow'): void;
+  setStageView(view: StageView): void;
   setFlowInspector(on: boolean): void;
   setFocusScope(scope: FocusScope): void;
   /** Closes (true) or reopens (false) the inspector dock for the current selection. */
@@ -1355,7 +1356,7 @@ export const useStore = create<Store>()((set, get) => {
     },
 
     setStageView(view) {
-      set({ stageView: view, announce: view === 'flow' ? 'Flow view' : 'Architecture map' });
+      set({ stageView: view, announce: view === 'flow' ? 'Flow view' : view === 'workflow' ? 'Workflow view' : 'Architecture map' });
     },
 
     setFlowInspector(on) {

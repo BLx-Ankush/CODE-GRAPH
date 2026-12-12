@@ -236,7 +236,7 @@ function StatementActions({ statement, view, sourceOpen }: { statement: GraphNod
 export function SourceCodeViewer() {
   const view = useFocusPlan();
   const ready = useStore((s) => !!s.idx);
-  const inFlow = useStore((s) => s.stageView === 'flow' && !s.flowInspector);
+  const inFlow = useStore((s) => s.stageView !== 'map' && !s.flowInspector);
   const open = ready && view.dock !== 'none' && view.dock !== 'builder-studio' && (!inFlow || view.showSource);
   // Exiting keeps the last view (AnimatePresence holds the element with its last props).
   return <AnimatePresence mode="wait">{open && <DockPane key="dock" view={view} />}</AnimatePresence>;

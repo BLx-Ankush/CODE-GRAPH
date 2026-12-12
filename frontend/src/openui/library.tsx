@@ -14,6 +14,7 @@ import { ArchitectureCanvas } from '@/components/workspace/ArchitectureCanvas';
 import { BuildActivityPanel } from '@/components/workspace/BuildActivityPanel';
 import { BuildReviewPanel } from '@/components/workspace/BuildReviewPanel';
 import { FlowView } from '@/components/workspace/FlowView';
+import { WorkflowView } from '@/components/workspace/WorkflowView';
 import { FileStructureSidebar } from '@/components/workspace/FileStructureSidebar';
 import { ProjectHeader } from '@/components/workspace/ProjectHeader';
 import { SourceCodeViewer } from '@/components/workspace/SourceCodeViewer';
@@ -22,7 +23,8 @@ import { WorkspaceLayout } from '@/components/workspace/WorkspaceLayout';
 import { useStore, type JobKind } from '@/state/store';
 
 function StageFlow() {
-  return useStore((s) => s.stageView) === 'flow' ? <FlowView /> : null;
+  const view = useStore((s) => s.stageView);
+  return view === 'flow' ? <FlowView /> : view === 'workflow' ? <WorkflowView /> : null;
 }
 
 // Each component needs its own schema object: OpenUI names the schema after its component.

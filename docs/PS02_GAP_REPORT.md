@@ -74,6 +74,8 @@ Missing:
 
 ### 4. Dynamic workflow visualization: Partial
 
+Update: the Flow tab covers layered flow, connections with evidence, findings and a static simulation, and the Workflow tab covers flowchart shapes, branch-by-branch paths and calls opened in place (see the sections at the end). A swimlane view of one transaction across services is still missing.
+
 Exists: control-flow edges between statements of one function, and data flow at call sites (argument to parameter, result binding) in `snapshot.dataFlows`.
 
 Missing:
@@ -203,3 +205,34 @@ Sizes are rough, for one developer: S is a few hours, M about a day, L more than
 2. Will a Gemini API key be available during judging? Without one, AI answers only the recorded Shop questions.
 3. How much time and how many people remain before submission? That decides how far down the list to go.
 4. Should Builder and Learning mode stay visible in the demo, or move behind a menu?
+
+## Flow tab: built, and its known limits
+
+Built after this report was written: a Flow tab for the application, a feature, a module, a table or queue, a function and a single code line. It shows the layers (entry points, logic, data access, tables and queues, databases and outside systems), what each connection passes in and what comes back with its evidence, findings on components and on connections, and a step-by-step simulation that stops where the selected component fails. Source: rontend/src/graph/flow.ts, lowTrace.ts, components/workspace/FlowView.tsx; tests in low.test.ts and the Flow check in e2e/run.mjs.
+
+Limits that remain:
+
+1. **Static, not executed.** The simulation follows the analyzed relationships. It does not run the code or test real inputs, so it cannot confirm that a component produces the right output for a given input. Running real code needs a sandbox, and Java and COBOL also need a JDK and GnuCOBOL installed. Not built.
+2. **Step order is by layer, not by runtime.** The walk goes from entry points to data stores in layer order. It does not reproduce the real order of calls, loops or branches.
+3. **Only what the analysis found.** A call the analyzers cannot resolve, and framework wiring they do not know yet, do not appear in the flow. A component with no recorded connections shows as "not determined", never as passing.
+4. **Forms of input and output come from the source.** They are read from signatures, call bindings and framework rules. Where the code does not state a form, the flow says "not stated in the source" and does not guess it.
+5. **Size caps.** A function shows at most 40 of its lines, a module at most 40 of its methods, and a flow at most 60 connected components. The panel states what was cut. Crowded layers wrap into columns, and very large hubs (a COBOL copybook used by 20 programs) need panning.
+6. **Whole-application view is grouped.** It shows one box per feature and layer, not every module. Open a feature or module for the detail.
+7. **Findings follow the compiler and analyzer output.** Java and COBOL show "Not compiled" until a compiler is installed, so those flows carry no compiler findings. A finding on the line of a call marks that connection as not established, which can also flag a call whose line has an unrelated error.
+8. **Not covered by a browser test yet:** the finding display (red components and connections, the "stops here" step) and the hidden inspector in Flow mode. They are covered by unit tests and were checked by screenshot on the full-stack template.
+9. **Not a flowchart.** The Flow tab draws layers and connections. Flowchart shapes, branches and path selection are in the Workflow tab (next section).
+
+## Workflow tab: built, and its known limits
+
+Built: a Workflow tab for the application, a feature, a module, a table or queue, a function and a single code line. It shows what the selection takes in and where each input comes from, how it processes it as a flowchart (start and end, steps, calls, decisions with branch labels, loops, errors), and what it sends out and where each output goes. Functions have three levels: Process (the calls and data access in order), Function (decisions and calls, plain lines grouped) and Line (every line). A call can be opened in place. A path is chosen branch by branch, and the simulation walks it: inputs arrive, steps run, outputs leave. A step with an error of its own stops the run, and outputs made only on other branches are reported as not produced on that path. A JCL job shows its steps in order with the program each runs and the data sets it reads and writes. Source: `frontend/src/graph/workflow.ts`, `workflowTrace.ts`, `workflowLayout.ts`, `components/workspace/WorkflowView.tsx`; tests in `workflow.test.ts` and the Workflow check in `e2e/run.mjs`.
+
+Limits that remain:
+
+1. **Static, not executed.** As in the Flow tab, the simulation follows the recorded control flow and connections. It does not run code, evaluate conditions or test real inputs.
+2. **Branches come from the statements.** A call that may throw is not drawn as a branch; errors are drawn only from `try`/`catch`, `throw`/`raise` and COBOL phrases such as `AT END`. A TypeScript `switch` case without `break` is drawn as leaving the switch, not falling through. Python `try`/`else` is not drawn. A COBOL `GO TO` is drawn as leaving the paragraph.
+3. **The default path is a choice, not the runtime path.** It takes the first branch at each decision and runs a loop body once. Other paths are chosen on the chart or in the panel.
+4. **Inputs and outputs are what the analysis recorded.** Parameters are matched to caller arguments by name, or by position when the analyzer records no name. A return form comes from the signature; when the source states none, the panel says so. COBOL `PERFORM`s inside one program are drawn as steps, not listed as outputs, because paragraphs share working storage and pass no data.
+5. **A module's Process level is its call structure.** Start leads to the functions that receive input from outside (routes, callers, jobs), then to the functions they call. It is not a timed sequence.
+6. **Size caps.** At most 60 shapes per chart (the rest become one "more steps" box), 14 inputs and 14 outputs (the panel says how many more), 3 sources or destinations drawn per input or output, 40 components at the Process level, and calls opened in place up to 5 levels deep. A recursive call is marked and not opened.
+7. **Findings follow the compiler and analyzer output**, as in the Flow tab. Java and COBOL show "Not compiled" until a compiler is installed, so their runs carry no compiler findings.
+8. **Browser test coverage.** The Workflow check runs on the Shop example (decisions, inputs and outputs, the run stopping at the error, the Line level, a call opened in place, the module process). Real projects (the FastAPI template, CardDemo COBOL and JCL) were checked by screenshot. Clicking a branch label on the chart is covered by unit tests of path selection, not by the browser test.
